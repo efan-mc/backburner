@@ -1,8 +1,12 @@
 package com.efang;
 
+import java.text.Normalizer;
+
 public class TitleNormaliser {
 
     public static String normalise(String title) {
-        return title.trim().toLowerCase().replaceAll("\\s+", " ");
+        String s = Normalizer.normalize(title, Normalizer.Form.NFD);
+        s = s.replace("&", "and");
+        return s.trim().toLowerCase().replaceAll("[^a-z0-9]", "");
     }
 }
