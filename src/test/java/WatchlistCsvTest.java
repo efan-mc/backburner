@@ -2,7 +2,11 @@ import com.efang.WatchlistCsv;
 import com.efang.WatchlistEntry;
 import org.junit.jupiter.api.Test;
 
+import org.junit.jupiter.api.io.TempDir;
+
 import java.io.StringReader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -46,6 +50,48 @@ public class WatchlistCsvTest {
                 """);
         assertEquals(1, result.entries().size());
         assertEquals(1, result.skippedCount());
+    }
+
+    // 3rd Iteration - reject a file that is not a watchlist
+    @Test
+    void rejectsFileThatIsNotAWatchlist() {
+        String profileCsv = """
+                Given Name,Family Name,Email Address,Location
+                Efan,McComas,efan@example.com,Wales
+                """;
+        var ex = assertThrows(IllegalArgumentException.class,
+                () -> WatchlistCsv.parse(new StringReader(profileCsv)));
+        assertTrue(ex.getMessage().contains("Letterboxd"),
+                "message should name Letterboxd, was: " + ex.getMessage());
+    }
+
+    @Test
+    void rejectsWatchlistMissingTheYearColumn() {
+        String noYear = """
+                Date,Name,Letterboxd URI
+                2024-10-22,Suzume,https://boxd.it/yv7Y
+                """;
+        assertThrows(IllegalArgumentException.class,
+                () -> WatchlistCsv.parse(new StringReader(noYear)));
+    }
+
+    // 4th Iteration - read straight from a file on disk
+    @Test
+    void readsFromAPathOnDisk(@TempDir Path dir) throws Exception {
+        Path csv = dir.resolve("watchlist.csv");
+        Files.writeString(csv, HEADER + "2024-10-22,Suzume,2022,https://boxd.it/yv7Y\n");
+
+        var result = WatchlistCsv.parse(csv);
+
+        assertEquals(1, result.entries().size());
+        assertEquals("Suzume", result.entries().get(0).name());
+    }
+
+    @Test
+    void resultListsCannotBeMutatedByCallers() throws Exception {
+        var result = parse("2024-10-22,Suzume,2022,https://boxd.it/yv7Y\n");
+        assertThrows(UnsupportedOperationException.class,
+                () -> result.entries().add(null));
     }
 
 }

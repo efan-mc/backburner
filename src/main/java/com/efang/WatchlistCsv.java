@@ -2,6 +2,8 @@ package com.efang;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +21,9 @@ public class WatchlistCsv {
             .setTrim(true)
             .build();
 
+    private static final List<String> REQUIRED =
+            List.of("Date", "Name", "Year", "Letterboxd URI");
+
     public record ParseResult(List<WatchlistEntry> entries, List<String> skipped) {
         public ParseResult {
             entries = List.copyOf(entries);
@@ -35,6 +40,19 @@ public class WatchlistCsv {
         List<String> skipped = new ArrayList<>();
 
         try (CSVParser parser = FORMAT.parse(reader)) {
+            // Rejects non-watchlist file
+            List<String> headers = parser.getHeaderNames();
+            List<String> missing = REQUIRED.stream()
+                    .filter(h -> !headers.contains(h))
+                    .toList();
+
+            if (!missing.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Not a Letterboxd watchlist.csv — missing column(s): " + missing
+                                + ". Found: " + headers);
+            }
+
+            // Parses CSV, catches skipped and adds to skipped list
             for (CSVRecord record : parser) {
                 try {
                     entries.add(new WatchlistEntry(
@@ -51,6 +69,12 @@ public class WatchlistCsv {
         }
 
         return new ParseResult(entries, skipped);
+    }
+
+    public static ParseResult parse(Path path) throws IOException {
+        try (Reader reader = Files.newBufferedReader(path)) {
+            return parse(reader);
+        }
     }
 
 }
