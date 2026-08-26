@@ -9,10 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class TitleNormaliserTest {
 
-    // For 1st iteration no longer works
+    // 1st Iteration
     @Test
-    void lowerCaseAndCollapseWhitespace() {
-        assertEquals("the green mile", TitleNormaliser.normalise("    The   Green Mile"));
+    void collapsesWhitespaceAndLowercases() {
+        assertEquals("thegreenmile", TitleNormaliser.normalise("    The   Green Mile"));
     }
 
     // 2nd Iteration

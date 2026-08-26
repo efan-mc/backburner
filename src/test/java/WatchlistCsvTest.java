@@ -38,14 +38,14 @@ public class WatchlistCsvTest {
         assertTrue(parse("").entries().isEmpty());
     }
 
-//    @Test
-//    void skipsBlankYearAndCountsIt() throws Exception {
-//        var result = parse("""
-//                2024-10-22,Suzume,2022,https://boxd.it/yv7Y
-//                2024-10-22,Mystery Film,,https://boxd.it/x
-//                """);
-//        assertEquals(1, result.entries().size());
-//        assertEquals(1, result.skippedCount());
-//    }
+    @Test
+    void skipsBlankYearAndCountsIt() throws Exception {
+        var result = parse("""
+                2024-10-22,Suzume,2022,https://boxd.it/yv7Y
+                2024-10-22,Mystery Film,,https://boxd.it/x
+                """);
+        assertEquals(1, result.entries().size());
+        assertEquals(1, result.skippedCount());
+    }
 
 }

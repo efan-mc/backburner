@@ -20,6 +20,11 @@ public class WatchlistCsv {
             .build();
 
     public record ParseResult(List<WatchlistEntry> entries, List<String> skipped) {
+        public ParseResult {
+            entries = List.copyOf(entries);
+            skipped = List.copyOf(skipped);
+        }
+
         public int skippedCount() {
             return skipped.size();
         }
@@ -31,12 +36,17 @@ public class WatchlistCsv {
 
         try (CSVParser parser = FORMAT.parse(reader)) {
             for (CSVRecord record : parser) {
-                entries.add(new WatchlistEntry(
-                        record.get("Name"),
-                        Integer.parseInt(record.get("Year")),
-                        LocalDate.parse(record.get("Date")),
-                        record.get("Letterboxd URI")
-                ));
+                try {
+                    entries.add(new WatchlistEntry(
+                            record.get("Name"),
+                            Integer.parseInt(record.get("Year")),
+                            LocalDate.parse(record.get("Date")),
+                            record.get("Letterboxd URI")
+                    ));
+                } catch (RuntimeException e) {
+                    skipped.add("row " + record.getRecordNumber()
+                            + ": " + e.getMessage());
+                }
             }
         }
 
