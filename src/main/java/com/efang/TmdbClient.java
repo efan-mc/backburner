@@ -11,6 +11,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -46,9 +47,17 @@ public class TmdbClient {
     // Searches by title, returns all relevant information
     public List<Candidate> search(String title) throws
             IOException, InterruptedException {
-
         String url = BASE + "/search/movie?query="
                 + URLEncoder.encode(title, StandardCharsets.UTF_8);
+
+        return parse(fetch(url));
+    }
+    // Checks for cache before sending request
+    private String fetch(String url) throws IOException, InterruptedException {
+        Path cached = cachePath(url);
+        if (Files.exists(cached)) {
+            return Files.readString(cached);
+        }
 
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .header("Authorization", "Bearer " + token)
@@ -61,11 +70,14 @@ public class TmdbClient {
                 http.send(request, HttpResponse.BodyHandlers.ofString());
 
         if (response.statusCode() != 200) {
-            throw new IOException("TMDB search failed for \"" + title
-                    + "\" — HTTP " + response.statusCode());
+            throw new IOException("TMDB GET failed: "
+                    + response.statusCode() + url);
         }
 
-        return parse(response.body());
+        // adds to cache if it hasn't been fetched before
+        Files.createDirectories(cacheDir);
+        Files.writeString(cached, response.body());
+        return response.body();
     }
 
     // Deserialises a TMDB search response body into Candidates

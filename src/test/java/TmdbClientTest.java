@@ -3,7 +3,9 @@ import com.efang.TmdbClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -54,5 +56,18 @@ public class TmdbClientTest {
         assertTrue(first.startsWith(cache));
         assertTrue(first.getFileName().toString().endsWith(".json"));
         assertNotEquals(first, client.cachePath(url + "&page=2"));
+    }
+
+    @Test
+    void cacheResponseIsReadWithNoCall(@TempDir Path cache) throws Exception {
+        var client = new TmdbClient("fake-token", cache);
+
+        Path seeded = client.cachePath(BASE_SEARCH + "?query=Snatch");
+        Files.createDirectories(cache);
+        Files.writeString(seeded, fixture("search-snatch.json"));
+
+        List<Candidate> hits = client.search("Snatch");
+
+        assertEquals(107, hits.get(0).tmdbId());
     }
 }
