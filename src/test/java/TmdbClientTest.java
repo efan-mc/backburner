@@ -1,6 +1,7 @@
 import com.efang.Candidate;
 import com.efang.TmdbClient;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -10,8 +11,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class TmdbClientTest {
 
-    // Loaded from the classpath, not a relative path — survives being
-    // run from the IDE with a different working directory
+    private static final String BASE_SEARCH =
+            "https://api.themoviedb.org/3/search/movie";
+
+    // Loaded from the classpath
     private static String fixture(String name) throws Exception {
         try (var in = TmdbClientTest.class
                 .getResourceAsStream("/tmdb/" + name)) {
@@ -38,5 +41,18 @@ public class TmdbClientTest {
     void emptyResultsGiveAnEmptyList() throws Exception {
         var client = new TmdbClient("unused", Path.of(".cache/tmdb"));
         assertTrue(client.parse("{\"page\":1,\"results\":[]}").isEmpty());
+    }
+
+    @Test
+    void cacheIsScopedToCacheDir(@TempDir Path cache) {
+        var client = new TmdbClient("unused", cache);
+        String url = BASE_SEARCH + "?query=Snatch";
+
+        Path first = client.cachePath(url);
+
+        assertEquals(first, client.cachePath(url));
+        assertTrue(first.startsWith(cache));
+        assertTrue(first.getFileName().toString().endsWith(".json"));
+        assertNotEquals(first, client.cachePath(url + "&page=2"));
     }
 }

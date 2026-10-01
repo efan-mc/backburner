@@ -12,14 +12,19 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.List;
-
+/*
+    Client for the TMDB API
+    Responses are cached to disk
+ */
 public class TmdbClient {
     private final HttpClient http;
     private final ObjectMapper mapper;
     private final String token;
-    private final Path cacheDir;
+    private final Path cacheDir; // cache location
 
     private static final String BASE =
             "https://api.themoviedb.org/3";
@@ -30,12 +35,15 @@ public class TmdbClient {
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
+        // Only takes what is needed from call
         this.mapper = new ObjectMapper()
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     }
 
+    // Only results are relevant
     record SearchResponse(@JsonProperty("results") List<Candidate> results) {}
 
+    // Searches by title, returns all relevant information
     public List<Candidate> search(String title) throws
             IOException, InterruptedException {
 
@@ -60,10 +68,27 @@ public class TmdbClient {
         return parse(response.body());
     }
 
+    // Deserialises a TMDB search response body into Candidates
     public List<Candidate> parse(String json) throws IOException {
         SearchResponse wrapped = mapper.readValue(json, SearchResponse.class);
         return wrapped.results() == null
                 ? List.of()
                 : List.copyOf(wrapped.results());
+    }
+
+    // Maps a request URL to the file its response its cached in
+    public Path cachePath(String url) {
+        try {
+            // Hashed to remove unsafe titles for filenames
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest(url.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new  StringBuilder();
+            for (byte b : hash) {
+                hex.append("%02x".formatted(b));
+            }
+            return cacheDir.resolve(hex + ".json");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
     }
 }
