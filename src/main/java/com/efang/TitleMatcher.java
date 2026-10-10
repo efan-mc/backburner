@@ -1,16 +1,27 @@
 package com.efang;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 public class TitleMatcher {
     public static MatchResult match(WatchlistEntry entry, List<Candidate>
                                     candidates) {
+        List<Candidate> exact = new ArrayList<>();
         for (Candidate c : candidates) {
             if (titlesEqual(c.title(), entry.name())
                 && c.releaseYear().orElse(-1) == entry.year()) {
-                return new MatchResult(entry, c, MatchRule.EXACT,
-                        false, List.of());
+                exact.add(c);
             }
+        }
+
+        // Logic if there is multiple matches choose higher score
+        if (!exact.isEmpty()) {
+            Candidate pick = exact.stream()
+                    .max(Comparator.comparingInt(Candidate::voteCount))
+                    .orElseThrow();
+            return new MatchResult(entry, pick, MatchRule.EXACT,
+                    exact.size() > 1, List.of());
         }
         return null;
     }

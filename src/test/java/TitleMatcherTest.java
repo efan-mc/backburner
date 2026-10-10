@@ -32,4 +32,15 @@ public class TitleMatcherTest {
         assertEquals(107, result.pick().tmdbId());
         assertTrue(result.confident());
     }
+
+    @Test
+    void sameTitleYearPicksHigestScoredMatch() {
+        var result = TitleMatcher.match(
+                entry("Crash", 2004),
+                List.of(candidate(1, "Crash", "2004-05-06", 40),
+                        candidate(2, "Crash", "2004-09-10", 4500)));
+        assertEquals(2, result.pick().tmdbId());
+        assertTrue(result.tiebroken());
+        assertFalse(result.confident());
+    }
 }
