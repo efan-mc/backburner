@@ -26,7 +26,7 @@ public class MatchHarness {
 
         List<MatchResult> results = new ArrayList<>();
         Map<MatchResult, List<Candidate>> hitsFor = new HashMap<>();
-        for (WatchlistEntry e : parsed.entries()) {
+        for (LetterboxdFilm e : parsed.entries()) {
             List<Candidate> hits = client.search(e.name());
             MatchResult r = TitleMatcher.match(e, hits);
             results.add(r);

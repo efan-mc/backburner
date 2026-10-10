@@ -1,7 +1,7 @@
 import com.efang.Candidate;
 import com.efang.MatchRule;
 import com.efang.TitleMatcher;
-import com.efang.WatchlistEntry;
+import com.efang.LetterboxdFilm;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.*;
 public class TitleMatcherTest {
 
     // Testing Objects
-    private static WatchlistEntry entry(String name, int year) {
-        return new WatchlistEntry(name, year,
+    private static LetterboxdFilm entry(String name, int year) {
+        return new LetterboxdFilm(name, year,
                 LocalDate.of(2024, 10, 22), "https://boxd.it/x");
     }
 

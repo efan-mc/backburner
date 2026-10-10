@@ -1,5 +1,5 @@
 import com.efang.WatchlistCsv;
-import com.efang.WatchlistEntry;
+import com.efang.LetterboxdFilm;
 import org.junit.jupiter.api.Test;
 
 import org.junit.jupiter.api.io.TempDir;
@@ -25,7 +25,7 @@ public class WatchlistCsvTest {
     void parsesASingleRow() throws Exception {
         var result = parse("2024-10-22,Suzume,2022,https://boxd.it/yv7Y\n");
         assertEquals(1, result.entries().size());
-        WatchlistEntry e = result.entries().get(0);
+        LetterboxdFilm e = result.entries().get(0);
         assertEquals("Suzume", e.name());
         assertEquals(2022, e.year());
         assertEquals(LocalDate.of(2024, 10, 22), e.dateAdded());

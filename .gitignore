@@ -55,3 +55,4 @@ local/
 
 # IDE — solo repo, no shared IDE config worth versioning
 .idea/
+docs/

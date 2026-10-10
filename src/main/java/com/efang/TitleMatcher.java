@@ -5,7 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 
 public class TitleMatcher {
-    public static MatchResult match(WatchlistEntry entry, List<Candidate>
+    public static MatchResult match(LetterboxdFilm entry, List<Candidate>
                                     candidates) {
         List<Candidate> exact = new ArrayList<>();
         List<Candidate> offByOne = new ArrayList<>();
@@ -37,7 +37,7 @@ public class TitleMatcher {
     }
 
     // Logic if there is multiple matches choose higher score
-    private static MatchResult best(WatchlistEntry entry, List<Candidate> hits,
+    private static MatchResult best(LetterboxdFilm entry, List<Candidate> hits,
                                     MatchRule rule) {
         Candidate pick = hits.stream()
                 .max(Comparator.comparingInt(Candidate::voteCount))

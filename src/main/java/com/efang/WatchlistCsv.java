@@ -24,7 +24,7 @@ public class WatchlistCsv {
     private static final List<String> REQUIRED =
             List.of("Date", "Name", "Year", "Letterboxd URI");
 
-    public record ParseResult(List<WatchlistEntry> entries, List<String> skipped) {
+    public record ParseResult(List<LetterboxdFilm> entries, List<String> skipped) {
         public ParseResult {
             entries = List.copyOf(entries);
             skipped = List.copyOf(skipped);
@@ -36,7 +36,7 @@ public class WatchlistCsv {
     }
 
     public static ParseResult parse(Reader reader) throws IOException {
-        List<WatchlistEntry> entries = new ArrayList<>();
+        List<LetterboxdFilm> entries = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
 
         try (CSVParser parser = FORMAT.parse(reader)) {
@@ -55,7 +55,7 @@ public class WatchlistCsv {
             // Parses CSV, catches skipped and adds to skipped list
             for (CSVRecord record : parser) {
                 try {
-                    entries.add(new WatchlistEntry(
+                    entries.add(new LetterboxdFilm(
                             record.get("Name"),
                             Integer.parseInt(record.get("Year")),
                             LocalDate.parse(record.get("Date")),

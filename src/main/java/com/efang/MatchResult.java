@@ -3,7 +3,7 @@ package com.efang;
 import java.util.List;
 
 public record MatchResult(
-        WatchlistEntry entry,
+        LetterboxdFilm entry,
         Candidate pick,
         MatchRule rule,
         boolean tiebroken,
