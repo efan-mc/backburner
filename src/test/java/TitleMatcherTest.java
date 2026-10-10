@@ -43,4 +43,37 @@ public class TitleMatcherTest {
         assertTrue(result.tiebroken());
         assertFalse(result.confident());
     }
+
+    @Test
+    void noMatchingCandidates() {
+        var result = TitleMatcher.match(
+                entry("Snatch", 2000),
+                List.of(candidate(949, "Heat", "1995-12-15", 9000))
+        );
+
+        assertNotNull(result);
+        assertEquals(MatchRule.FAILED, result.rule());
+        assertNull(result.pick());
+        assertFalse(result.confident());
+    }
+
+    @Test
+    void yearOffByOneStillMatches() {
+        var result = TitleMatcher.match(
+                entry("Snatch", 2000),
+                List.of(candidate(107, "Snatch", "2001-01-19", 10307)));
+
+        assertEquals(MatchRule.YEAR_OFF_BY_ONE, result.rule());
+        assertEquals(107, result.pick().tmdbId());
+        assertTrue(result.confident());
+    }
+
+    @Test
+    void yearOffByTwoDoesNotMatch() {
+        var result = TitleMatcher.match(
+                entry("Snatch", 2000),
+                List.of(candidate(107, "Snatch", "2002-01-19", 10307)));
+
+        assertEquals(MatchRule.FAILED, result.rule());
+    }
 }
