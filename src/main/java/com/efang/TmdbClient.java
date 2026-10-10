@@ -13,6 +13,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
@@ -76,7 +77,11 @@ public class TmdbClient {
 
         // adds to cache if it hasn't been fetched before
         Files.createDirectories(cacheDir);
-        Files.writeString(cached, response.body());
+        Path tmp = Files.createTempFile(cacheDir, "tmdb-", ".tmp");
+        Files.writeString(tmp, response.body());
+        Files.move(tmp, cached, StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING);
+
         return response.body();
     }
 
