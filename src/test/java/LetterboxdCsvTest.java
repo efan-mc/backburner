@@ -1,4 +1,4 @@
-import com.efang.WatchlistCsv;
+import com.efang.LetterboxdCsv;
 import com.efang.LetterboxdFilm;
 import org.junit.jupiter.api.Test;
 
@@ -11,13 +11,13 @@ import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class WatchlistCsvTest {
+public class LetterboxdCsvTest {
 
     // Title header of Letterboxd CSV
     private static final String HEADER = "Date,Name,Year,Letterboxd URI\n";
 
-    private static WatchlistCsv.ParseResult parse(String body) throws Exception {
-        return WatchlistCsv.parse(new StringReader(HEADER + body));
+    private static LetterboxdCsv.ParseResult parse(String body) throws Exception {
+        return LetterboxdCsv.parse(new StringReader(HEADER + body));
     }
 
     // Using my CSV without importing to check parsing of lines
@@ -60,7 +60,7 @@ public class WatchlistCsvTest {
                 Efan,McComas,efan@example.com,Wales
                 """;
         var ex = assertThrows(IllegalArgumentException.class,
-                () -> WatchlistCsv.parse(new StringReader(profileCsv)));
+                () -> LetterboxdCsv.parse(new StringReader(profileCsv)));
         assertTrue(ex.getMessage().contains("Letterboxd"),
                 "message should name Letterboxd, was: " + ex.getMessage());
     }
@@ -72,7 +72,7 @@ public class WatchlistCsvTest {
                 2024-10-22,Suzume,https://boxd.it/yv7Y
                 """;
         assertThrows(IllegalArgumentException.class,
-                () -> WatchlistCsv.parse(new StringReader(noYear)));
+                () -> LetterboxdCsv.parse(new StringReader(noYear)));
     }
 
     // 4th Iteration - read straight from a file on disk
@@ -81,7 +81,7 @@ public class WatchlistCsvTest {
         Path csv = dir.resolve("watchlist.csv");
         Files.writeString(csv, HEADER + "2024-10-22,Suzume,2022,https://boxd.it/yv7Y\n");
 
-        var result = WatchlistCsv.parse(csv);
+        var result = LetterboxdCsv.parse(csv);
 
         assertEquals(1, result.entries().size());
         assertEquals("Suzume", result.entries().get(0).name());

@@ -20,7 +20,7 @@ public class MatchHarness {
         }
 
         var client = new TmdbClient(token, Path.of(".cache/tmdb"));
-        var parsed = WatchlistCsv.parse(Path.of(dir).resolve("watchlist.csv"));
+        var parsed = LetterboxdCsv.parse(Path.of(dir).resolve("watchlist.csv"));
         System.out.println(parsed.entries().size() + " entries, "
                 + parsed.skippedCount() + " skipped");
 
