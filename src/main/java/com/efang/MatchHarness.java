@@ -20,13 +20,27 @@ public class MatchHarness {
         }
 
         var client = new TmdbClient(token, Path.of(".cache/tmdb"));
-        var parsed = LetterboxdCsv.parse(Path.of(dir).resolve("watchlist.csv"));
-        System.out.println(parsed.entries().size() + " entries, "
-                + parsed.skippedCount() + " skipped");
+        Path export = Path.of(dir);
+
+        var watchlist = LetterboxdCsv.parse(export.resolve("watchlist.csv"));
+        report("watchlist.csv", client, watchlist.entries(), watchlist.skippedCount());
+
+        // Ratings match on the same film fields; the stars aren't needed yet
+        var ratings = LetterboxdCsv.parseRatings(export.resolve("ratings.csv"));
+        List<LetterboxdFilm> rated = ratings.entries().stream()
+                .map(RatedFilm::film)
+                .toList();
+        report("ratings.csv", client, rated, ratings.skippedCount());
+    }
+
+    // Matches every film against TMDB and prints the summary, failures and tiebreaks
+    private static void report(String label, TmdbClient client,
+                               List<LetterboxdFilm> films, int skipped) throws Exception {
+        System.out.printf("%n=== %s: %d entries, %d skipped ===%n", label, films.size(), skipped);
 
         List<MatchResult> results = new ArrayList<>();
         Map<MatchResult, List<Candidate>> hitsFor = new HashMap<>();
-        for (LetterboxdFilm e : parsed.entries()) {
+        for (LetterboxdFilm e : films) {
             List<Candidate> hits = client.search(e.name());
             MatchResult r = TitleMatcher.match(e, hits);
             results.add(r);
