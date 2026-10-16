@@ -1,5 +1,6 @@
 import com.efang.LetterboxdCsv;
 import com.efang.LetterboxdFilm;
+import com.efang.RatedFilm;
 import org.junit.jupiter.api.Test;
 
 import org.junit.jupiter.api.io.TempDir;
@@ -15,8 +16,9 @@ public class LetterboxdCsvTest {
 
     // Title header of Letterboxd CSV
     private static final String HEADER = "Date,Name,Year,Letterboxd URI\n";
+    private static final String RATINGS_HEADER = "Date,Name,Year,Letterboxd URI,Rating\n";
 
-    private static LetterboxdCsv.ParseResult parse(String body) throws Exception {
+    private static LetterboxdCsv.ParseResult<LetterboxdFilm> parse(String body) throws Exception {
         return LetterboxdCsv.parse(new StringReader(HEADER + body));
     }
 
@@ -92,6 +94,25 @@ public class LetterboxdCsvTest {
         var result = parse("2024-10-22,Suzume,2022,https://boxd.it/yv7Y\n");
         assertThrows(UnsupportedOperationException.class,
                 () -> result.entries().add(null));
+    }
+
+    @Test
+    void parsesRatingRow() throws Exception {
+        var result = LetterboxdCsv.parseRatings(new StringReader(RATINGS_HEADER
+                + "2024-10-21,The Godfather,1972,https://boxd.it/2aNK,4.5\n"));
+
+        assertEquals(1, result.entries().size());
+        RatedFilm r = result.entries().get(0);
+        assertEquals("The Godfather", r.film().name());
+        assertEquals(1972, r.film().year());
+        assertEquals(4.5, r.rating());
+    }
+
+    @Test
+    void rejectsFileWithoutRatingColumn() {
+        assertThrows(IllegalArgumentException.class, () ->
+                LetterboxdCsv.parseRatings(new StringReader(HEADER
+                        + "2024-10-22,Suzume,2022,https://boxd.it/yv7Y\n")));
     }
 
 }
