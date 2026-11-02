@@ -45,6 +45,21 @@ public class TmdbClient {
     // Only results are relevant
     record SearchResponse(@JsonProperty("results") List<Candidate> results) {}
 
+    // records for details response from TMDB json file
+    record DetailsResponse(
+            @JsonProperty("id") int id,
+            @JsonProperty("release_date") String releaseDate,
+            @JsonProperty("genres") List<Named> genres,
+            @JsonProperty("keywords") KeywordsBlock keywords,
+            @JsonProperty("credits") CreditsBlock credits
+    ) {}
+
+    record Named(@JsonProperty("name") String name) {}
+    record KeywordsBlock(@JsonProperty("keywords") List<Named> keywords) {}
+    record CreditsBlock(@JsonProperty("crew") List<CrewMember> crew) {}
+    record CrewMember(@JsonProperty("name") String name,
+                      @JsonProperty("job") String job) {}
+
     // Searches by title, returns all relevant information
     public List<Candidate> search(String title) throws
             IOException, InterruptedException {
@@ -107,5 +122,32 @@ public class TmdbClient {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
+    }
+
+    // Deserialises a TMDB details body and flattens it into tag lists
+    public FilmDetails parseDetails(String json) throws IOException {
+        DetailsResponse r = mapper.readValue(json, DetailsResponse.class);
+
+        List<String> keywords = r.keywords() == null
+                ? List.of()
+                : names(r.keywords().keywords());
+
+        List<String> directors = r.credits() == null || r.credits().crew() == null
+                ? List.of()
+                : r.credits().crew().stream()
+                .filter(c -> "Director".equals(c.job()))
+                .map(CrewMember::name)
+                .distinct()
+                .toList();
+
+        return new FilmDetails(r.id(), r.releaseDate(),
+                names(r.genres()), keywords, directors);
+    }
+
+    // Null-safe
+    private static List<String> names(List<Named> items) {
+        return items == null
+                ? List.of()
+                : items.stream().map(Named::name).toList();
     }
 }

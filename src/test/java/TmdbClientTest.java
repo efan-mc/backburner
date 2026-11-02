@@ -1,4 +1,5 @@
 import com.efang.Candidate;
+import com.efang.FilmDetails;
 import com.efang.TmdbClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -69,5 +70,20 @@ public class TmdbClientTest {
         List<Candidate> hits = client.search("Snatch");
 
         assertEquals(107, hits.get(0).tmdbId());
+    }
+
+    @Test
+    void parseDetailsIntoTags() throws Exception {
+        var client = new TmdbClient("unused", Path.of(".cache/tmdb"));
+
+        FilmDetails snatch = client.parseDetails(fixture("details-snatch.json"));
+
+        assertEquals(107, snatch.tmdbId());
+        assertEquals(List.of("Crime", "Comedy"), snatch.genres());
+        assertEquals(23, snatch.keywords().size());
+        assertTrue(snatch.keywords().contains("diamond heist"));
+        // Exact match, crew also has "Second Unit Director", "Action Director" etc.
+        assertEquals(List.of("Guy Ritchie"), snatch.directors());
+        assertEquals(2000, snatch.releaseYear().orElseThrow());
     }
 }
