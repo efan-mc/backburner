@@ -150,4 +150,12 @@ public class TmdbClient {
                 ? List.of()
                 : items.stream().map(Named::name).toList();
     }
+
+    // Fetches genres, keywords and credits for single film
+    public FilmDetails details(int tmdbId) throws IOException, InterruptedException {
+        String url = BASE + "/movie/" + tmdbId
+                + "?append_to_response=keywords,credits";
+
+        return parseDetails(fetch(url));
+    }
 }

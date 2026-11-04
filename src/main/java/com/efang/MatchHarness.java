@@ -30,11 +30,13 @@ public class MatchHarness {
         List<LetterboxdFilm> rated = ratings.entries().stream()
                 .map(RatedFilm::film)
                 .toList();
-        report("ratings.csv", client, rated, ratings.skippedCount());
+        List<MatchResult> ratedResults =
+                report("ratings.csv", client, rated, ratings.skippedCount());
+        enrich(client, ratedResults);
     }
 
     // Matches every film against TMDB and prints the summary, failures and tiebreaks
-    private static void report(String label, TmdbClient client,
+    private static List<MatchResult> report(String label, TmdbClient client,
                                List<LetterboxdFilm> films, int skipped) throws Exception {
         System.out.printf("%n=== %s: %d entries, %d skipped ===%n", label, films.size(), skipped);
 
@@ -79,6 +81,29 @@ public class MatchHarness {
                     r.entry().name(), r.entry().year(),
                     r.pick().tmdbId(), r.pick().voteCount());
         }
+        return results;
+    }
+
+    // Fetches details for every matched film and reports tag coverage
+    private static void enrich(TmdbClient client, List<MatchResult> results) throws Exception {
+        List<FilmDetails> enriched = new ArrayList<>();
+        for (MatchResult r : results) {
+            if (r.pick() == null) continue; // failed matches are dropped, but already counted
+            enriched.add(client.details(r.pick().tmdbId()));
+        }
+
+        long noKeywords = enriched.stream().filter(d -> d.keywords().isEmpty()).count();
+        long noDirector = enriched.stream().filter(d -> d.directors().isEmpty()).count();
+        long noYear = enriched.stream().filter(d -> d.releaseYear().isEmpty()).count();
+        double avgKeywords = enriched.stream()
+                .mapToInt(d -> d.keywords().size()).average().orElse(0);
+
+        System.out.println("\n Enrichment");
+        System.out.printf("enriched         %d%n", enriched.size());
+        System.out.printf("no keywords      %d%n", noKeywords);
+        System.out.printf("no director      %d%n", noDirector);
+        System.out.printf("no year          %d%n", noYear);
+        System.out.printf("avg keywords     %.1f%n", avgKeywords);
     }
 
     private static Map<String, String> loadEnv(Path file) throws IOException {

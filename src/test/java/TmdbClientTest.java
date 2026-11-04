@@ -86,4 +86,18 @@ public class TmdbClientTest {
         assertEquals(List.of("Guy Ritchie"), snatch.directors());
         assertEquals(2000, snatch.releaseYear().orElseThrow());
     }
+
+    @Test
+    void detailsReadFromCache(@TempDir Path cache) throws Exception {
+        var client = new TmdbClient("fake-token", cache);
+
+        Path seeded = client.cachePath(
+                "https://api.themoviedb.org/3/movie/107?append_to_response=keywords,credits");
+        Files.createDirectories(cache);
+        Files.writeString(seeded, fixture("details-snatch.json"));
+
+        FilmDetails snatch = client.details(107);
+
+        assertEquals(List.of("Guy Ritchie"), snatch.directors());
+    }
 }
