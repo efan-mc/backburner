@@ -25,14 +25,14 @@ public class MatchHarness {
         var watchlist = LetterboxdCsv.parse(export.resolve("watchlist.csv"));
         report("watchlist.csv", client, watchlist.entries(), watchlist.skippedCount());
 
-        // Ratings match on the same film fields; the stars aren't needed yet
+        // Ratings match on the same film fields; stars are paired back in enrich()
         var ratings = LetterboxdCsv.parseRatings(export.resolve("ratings.csv"));
         List<LetterboxdFilm> rated = ratings.entries().stream()
                 .map(RatedFilm::film)
                 .toList();
         List<MatchResult> ratedResults =
                 report("ratings.csv", client, rated, ratings.skippedCount());
-        enrich(client, ratedResults);
+        List<Rated> training = enrich(client, ratings.entries(), ratedResults);
     }
 
     // Matches every film against TMDB and prints the summary, failures and tiebreaks
@@ -85,18 +85,26 @@ public class MatchHarness {
     }
 
     // Fetches details for every matched film and reports tag coverage
-    private static void enrich(TmdbClient client, List<MatchResult> results) throws Exception {
-        List<FilmDetails> enriched = new ArrayList<>();
-        for (MatchResult r : results) {
+    private static List<Rated> enrich(TmdbClient client, List<RatedFilm> ratings,
+                                      List<MatchResult> results) throws Exception {
+        List<Rated> enriched = new ArrayList<>();
+        for (int i = 0; i < results.size(); i++) {
+            MatchResult r = results.get(i);
+            RatedFilm rf = ratings.get(i);
+            // report() keeps input order, so index i is the same film in both lists
+            if (r.entry() != rf.film()) {
+                throw new IllegalStateException("results out of order at " + i);
+            }
             if (r.pick() == null) continue; // failed matches are dropped, but already counted
-            enriched.add(client.details(r.pick().tmdbId()));
+            enriched.add(new Rated(client.details(r.pick().tmdbId()), rf.rating()));
         }
 
-        long noKeywords = enriched.stream().filter(d -> d.keywords().isEmpty()).count();
-        long noDirector = enriched.stream().filter(d -> d.directors().isEmpty()).count();
-        long noYear = enriched.stream().filter(d -> d.releaseYear().isEmpty()).count();
+        long noKeywords = enriched.stream().filter(d -> d.filmDetails().keywords().isEmpty()).count();
+        long noDirector = enriched.stream().filter(d -> d.filmDetails().directors().isEmpty()).count();
+        long noYear = enriched.stream().filter(d -> d.filmDetails().releaseYear().isEmpty()).count();
         double avgKeywords = enriched.stream()
-                .mapToInt(d -> d.keywords().size()).average().orElse(0);
+                .mapToInt(d -> d.filmDetails().keywords().size()).average().orElse(0);
+        double mu = enriched.stream().mapToDouble(Rated::rating).average().orElse(0);
 
         System.out.println("\n Enrichment");
         System.out.printf("enriched         %d%n", enriched.size());
@@ -104,6 +112,9 @@ public class MatchHarness {
         System.out.printf("no director      %d%n", noDirector);
         System.out.printf("no year          %d%n", noYear);
         System.out.printf("avg keywords     %.1f%n", avgKeywords);
+        System.out.printf("mean rating      %.4f%n", mu);
+
+        return enriched;
     }
 
     private static Map<String, String> loadEnv(Path file) throws IOException {
