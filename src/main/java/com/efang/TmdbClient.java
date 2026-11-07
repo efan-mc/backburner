@@ -49,6 +49,7 @@ public class TmdbClient {
     record DetailsResponse(
             @JsonProperty("id") int id,
             @JsonProperty("release_date") String releaseDate,
+            @JsonProperty("vote_average") double voteAverage,
             @JsonProperty("genres") List<Named> genres,
             @JsonProperty("keywords") KeywordsBlock keywords,
             @JsonProperty("credits") CreditsBlock credits
@@ -140,7 +141,7 @@ public class TmdbClient {
                 .distinct()
                 .toList();
 
-        return new FilmDetails(r.id(), r.releaseDate(),
+        return new FilmDetails(r.id(), r.releaseDate(), r.voteAverage(),
                 names(r.genres()), keywords, directors);
     }
 

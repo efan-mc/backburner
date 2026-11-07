@@ -85,6 +85,7 @@ public class TmdbClientTest {
         // Exact match, crew also has "Second Unit Director", "Action Director" etc.
         assertEquals(List.of("Guy Ritchie"), snatch.directors());
         assertEquals(2000, snatch.releaseYear().orElseThrow());
+        assertEquals(7.831, snatch.voteAverage(), 1e-9);
     }
 
     @Test
