@@ -33,6 +33,7 @@ public class MatchHarness {
         List<MatchResult> ratedResults =
                 report("ratings.csv", client, rated, ratings.skippedCount());
         List<Rated> training = enrich(client, ratings.entries(), ratedResults);
+        Evaluation.report(training);
     }
 
     // Matches every film against TMDB and prints the summary, failures and tiebreaks
