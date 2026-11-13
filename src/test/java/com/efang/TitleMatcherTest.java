@@ -1,7 +1,5 @@
-import com.efang.Candidate;
-import com.efang.MatchRule;
-import com.efang.TitleMatcher;
-import com.efang.LetterboxdFilm;
+package com.efang;
+
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;

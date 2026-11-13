@@ -1,5 +1,5 @@
-import com.efang.FilmDetails;
-import com.efang.Namespace;
+package com.efang;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

@@ -1,9 +1,8 @@
-import com.efang.FilmDetails;
-import com.efang.Namespace;
-import com.efang.Rated;
-import com.efang.TasteProfile;
+package com.efang;
+
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -105,9 +104,47 @@ public class TasteProfileTest {
         assertEquals(4.0, p.baseline(withVote(0.0)), EPS);
     }
 
-    // Every film rated the same by TMDB: no slope to fit, so baseline is mu
+    // n films alternating between two (tmdb, stars) points
+    private static List<Rated> alternating(int n, double loTmdb, double loStars,
+                                           double hiTmdb, double hiStars) {
+        List<Rated> out = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            out.add(i % 2 == 0 ? voted(loStars, loTmdb, List.of()) : voted(hiStars, hiTmdb, List.of()));
+        }
+        return out;
+    }
+
+    // No ratings at all: the only thing left to rank by is the crowd, tmdb / 2
     @Test
-    void flatCrowdRatingsGiveMuBaseline() {
-        assertEquals(4.0, TasteProfile.build(TRAINING, 4).baseline(withVote(9.0)), EPS);
+    void noRatingsRankByTheCrowd() {
+        assertEquals(4.0, TasteProfile.build(List.of(), 4).baseline(withVote(8.0)), EPS);
+    }
+
+    // Two points would fit slope 2; too few to trust, so slope 0.5 through the mean (7, 3)
+    @Test
+    void fewRatingsUseThePriorSlopeThroughTheUsersMean() {
+        TasteProfile p = TasteProfile.build(alternating(2, 6.0, 1.0, 8.0, 5.0), 4);
+
+        assertEquals(4.0, p.baseline(withVote(9.0)), EPS);
+    }
+
+    // Same pattern with enough films: the fitted slope 2 is trusted
+    @Test
+    void enoughRatingsFitTheSlope() {
+        TasteProfile p = TasteProfile.build(
+                alternating(TasteProfile.MIN_VOTED, 6.0, 1.0, 8.0, 5.0), 4);
+
+        assertEquals(7.0, p.baseline(withVote(9.0)), EPS);
+    }
+
+    // Every film rated the same by TMDB: no slope to fit, so the prior slope through the mean
+    @Test
+    void flatCrowdRatingsUseThePriorSlope() {
+        assertEquals(5.0, TasteProfile.build(TRAINING, 4).baseline(withVote(9.0)), EPS);
+
+        // Above the threshold too, where least squares would divide by zero
+        List<Rated> flat = new ArrayList<>();
+        for (int i = 0; i < TasteProfile.MIN_VOTED; i++) flat.add(voted(4.0, 7.0, List.of()));
+        assertEquals(5.0, TasteProfile.build(flat, 4).baseline(withVote(9.0)), EPS);
     }
 }

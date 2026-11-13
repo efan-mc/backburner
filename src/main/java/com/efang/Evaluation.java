@@ -158,9 +158,15 @@ public final class Evaluation {
 
         // Same test films for both, so the per-fold difference is a paired comparison
         System.out.println("\n Weights chosen per outer fold (model - crowd line)");
+        double[] gain = new double[FOLDS];
+        int positive = 0;
         for (int f = 0; f < FOLDS; f++) {
-            System.out.printf("fold %d  %s  %+.3f%n", f + 1, chosen.get(f), spearman[0][f] - spearman[4][f]);
+            gain[f] = spearman[0][f] - spearman[4][f];
+            if (gain[f] > 0) positive++;
+            System.out.printf("fold %d  %s  %+.3f%n", f + 1, chosen.get(f), gain[f]);
         }
+        System.out.printf("mean gain %+.3f ± %.3f, positive in %d/%d folds%n",
+                mean(gain), sd(gain), positive, FOLDS);
 
         // Final weights for the app: plain 5-fold CV over everything
         double[] scores = scoreGrid(all, grid, FOLDS, SEED, Affinity.K);

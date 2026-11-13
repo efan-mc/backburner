@@ -1,4 +1,5 @@
-import com.efang.TitleNormaliser;
+package com.efang;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

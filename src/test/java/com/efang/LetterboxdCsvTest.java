@@ -1,6 +1,5 @@
-import com.efang.LetterboxdCsv;
-import com.efang.LetterboxdFilm;
-import com.efang.RatedFilm;
+package com.efang;
+
 import org.junit.jupiter.api.Test;
 
 import org.junit.jupiter.api.io.TempDir;

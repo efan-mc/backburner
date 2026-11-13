@@ -1,6 +1,5 @@
-import com.efang.Candidate;
-import com.efang.FilmDetails;
-import com.efang.TmdbClient;
+package com.efang;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

@@ -1,8 +1,5 @@
-import com.efang.FilmDetails;
-import com.efang.Rated;
-import com.efang.Scorer;
-import com.efang.TasteProfile;
-import com.efang.Weights;
+package com.efang;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
