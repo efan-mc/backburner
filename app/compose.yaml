@@ -1,0 +1,10 @@
+name: tonights-reel
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: tonights_reel
+      POSTGRES_USER: reel
+      POSTGRES_PASSWORD: reel
+    ports:
+      - "5432:5432"
