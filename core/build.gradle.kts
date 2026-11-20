@@ -1,5 +1,5 @@
-plugins {
-    id("java")
+  plugins {
+    `java-library`
 }
 
 group = "com.efang"
@@ -9,10 +9,6 @@ java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)
     }
-}
-
-repositories {
-    mavenCentral()
 }
 
 dependencies {
