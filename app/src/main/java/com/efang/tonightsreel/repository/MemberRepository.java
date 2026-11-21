@@ -1,0 +1,68 @@
+package com.efang.tonightsreel.repository;
+
+import com.efang.tonightsreel.core.MemberFilm;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+// Who Uploaded and the films in their export
+@Repository
+public class MemberRepository {
+
+    private final JdbcClient db;
+    private final JdbcTemplate jdbc;
+
+    public MemberRepository(JdbcClient db, JdbcTemplate jdbc) {
+        this.db = db;
+        this.jdbc = jdbc;
+    }
+
+    public UUID create() {
+        return db.sql("INSERT INTO members DEFAULT VALUES RETURNING id")
+                .query(UUID.class)
+                .single();
+    }
+
+    public boolean exists(UUID member) {
+        return db.sql("SELECT EXISTS (SELECT 1 FROM members WHERE id = :member)")
+                .param("member", member)
+                .query(Boolean.class)
+                .single();
+    }
+
+    public void replaceFilms(UUID member, List<MemberFilm> films) {
+        db.sql("DELETE FROM member_films WHERE member_id = :member")
+                .param("member", member)
+                .update();
+
+        // One round trip for the whole export rather than one per film
+        jdbc.batchUpdate("""
+                        INSERT INTO member_films (member_id, title, year, on_watchlist, date_added, rating, watched)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                films.stream()
+                        .map(f -> new Object[]{member, f.title(), f.year(), f.onWatchlist(),
+                                f.dateAdded(), f.rating(), f.watched()})
+                        .toList());
+    }
+
+    public List<MemberFilm> films(UUID member) {
+        return db.sql("""
+                        SELECT title, year, date_added, rating, watched
+                        FROM member_films WHERE member_id = :member
+                        ORDER BY title, year""")
+                .param("member", member)
+                .query((rs, row) -> {
+                    BigDecimal rating = rs.getBigDecimal("rating");
+                    return new MemberFilm(rs.getString("title"), rs.getInt("year"),
+                            rs.getObject("date_added", LocalDate.class),
+                            rating == null ? null : rating.doubleValue(),
+                            rs.getBoolean("watched"));
+                })
+                .list();
+    }
+}

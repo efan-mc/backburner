@@ -8,7 +8,7 @@ import org.testcontainers.utility.DockerImageName;
 
 // Test env Postgres in Docker for tests
 @TestConfiguration(proxyBeanMethods = false)
-class TestcontainersConfig {
+public class TestcontainersConfig {
 
     @Bean
     @ServiceConnection
