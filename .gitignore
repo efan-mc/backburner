@@ -53,5 +53,8 @@ local/
 .env
 *.local.properties
 
-# IDE — solo repo, no shared IDE config worth versioning. docs/ is tracked: the spec is part of the project.
+# IDE — solo repo, no shared IDE config worth versioning
 .idea/
+
+# Design docs stay local
+docs/
