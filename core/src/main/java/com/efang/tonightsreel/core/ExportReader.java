@@ -27,6 +27,11 @@ public final class ExportReader {
     public static final long MAX_UNCOMPRESSED_BYTES = 200L * 1024 * 1024;
     public static final int MAX_ENTRIES = 50;
 
+    // Real exports are well under these
+    public static final int MAX_CSV_BYTES = 4 * 1024 * 1024;
+    public static final int MAX_WATCHLIST_ROWS = 5_000;
+    public static final int MAX_HISTORY_ROWS = 20_000;
+
     static final String NOT_A_ZIP =
             "That file isn't a zip. Upload the export exactly as Letterboxd sent it.";
 
@@ -50,16 +55,16 @@ public final class ExportReader {
         if (!files.containsKey(WATCHLIST)) {
             throw new InvalidExportException("watchlist.csv is missing from the export.");
         }
-        var watchlist = csv(WATCHLIST, files, LetterboxdCsv::parse);
+        var watchlist = csv(WATCHLIST, files, r -> LetterboxdCsv.parse(r, MAX_WATCHLIST_ROWS));
         if (watchlist.entries().isEmpty()) {
             throw new InvalidExportException("watchlist.csv has no films.");
         }
 
         var ratings = files.containsKey(RATINGS)
-                ? Optional.of(csv(RATINGS, files, LetterboxdCsv::parseRatings))
+                ? Optional.of(csv(RATINGS, files, r -> LetterboxdCsv.parseRatings(r, MAX_HISTORY_ROWS)))
                 : Optional.<LetterboxdCsv.ParseResult<RatedFilm>>empty();
         var watched = files.containsKey(WATCHED)
-                ? Optional.of(csv(WATCHED, files, LetterboxdCsv::parse))
+                ? Optional.of(csv(WATCHED, files, r -> LetterboxdCsv.parse(r, MAX_HISTORY_ROWS)))
                 : Optional.<LetterboxdCsv.ParseResult<LetterboxdFilm>>empty();
 
         return new Export(watchlist, ratings, watched);
@@ -89,12 +94,20 @@ public final class ExportReader {
                     if (inflated > budget) {
                         throw new InvalidExportException(NOT_AN_EXPORT);
                     }
-                    if (out != null) out.write(buffer, 0, n);
+                    if (out != null) {
+                        out.write(buffer, 0, n);
+                        if (out.size() > MAX_CSV_BYTES) {
+                            throw new InvalidExportException(name + " is too large.");
+                        }
+                    }
                 }
                 if (out != null) kept.put(name, out.toByteArray());
             }
         } catch (ZipException e) {
             throw new InvalidExportException(NOT_A_ZIP);
+        } catch (IllegalArgumentException e) {
+            // Name isn't valid UTF-8
+            throw new InvalidExportException(NOT_AN_EXPORT);
         }
 
         // Non-zip bytes don't throw
@@ -121,7 +134,7 @@ public final class ExportReader {
                 new ByteArrayInputStream(files.get(name)), StandardCharsets.UTF_8)) {
             return parser.parse(reader);
         } catch (IllegalArgumentException | IOException | UncheckedIOException e) {
-            throw new InvalidExportException(name + ": " + e.getMessage());
+            throw new InvalidExportException(LetterboxdCsv.clip(name + ": " + e.getMessage()));
         }
     }
 }

@@ -4,16 +4,19 @@ import com.efang.tonightsreel.TestcontainersConfig;
 import com.efang.tonightsreel.Zips;
 import com.efang.tonightsreel.core.MemberFilm;
 import com.efang.tonightsreel.repository.MemberRepository;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -22,6 +25,7 @@ import java.util.UUID;
 import static com.efang.tonightsreel.Zips.RATINGS_HEADER;
 import static com.efang.tonightsreel.Zips.WATCHLIST_HEADER;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -49,14 +53,19 @@ class MemberControllerTest {
         return mvc.perform(multipart("/api/members").file(new MockMultipartFile("export", "export.zip", "application/zip", zip)));
     }
 
-    private ResultActions reupload(UUID member, byte[] zip) throws Exception {
-        return mvc.perform(multipart(HttpMethod.PUT, "/api/members/{member}/export", member)
-                .file(new MockMultipartFile("export", "export.zip", "application/zip", zip)));
+    // null token sends no header
+    private ResultActions reupload(UUID member, String token, byte[] zip) throws Exception {
+        MockMultipartHttpServletRequestBuilder request = multipart(HttpMethod.PUT, "/api/members/{member}/export", member)
+                .file(new MockMultipartFile("export", "export.zip", "application/zip", zip));
+        if (token != null) request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        return mvc.perform(request);
     }
 
-    private UUID createMember() throws Exception {
-        String location = upload(EXPORT).andReturn().getResponse().getHeader("Location");
-        return UUID.fromString(location.substring(location.lastIndexOf('/') + 1));
+    private record Created(UUID id, String token) {}
+
+    private Created createMember() throws Exception {
+        String body = upload(EXPORT).andReturn().getResponse().getContentAsString();
+        return new Created(UUID.fromString(JsonPath.read(body, "$.memberId")), JsonPath.read(body, "$.editToken"));
     }
 
     @Test
@@ -67,6 +76,7 @@ class MemberControllerTest {
                 .andExpect(jsonPath("$.watchlist").value(2))
                 .andExpect(jsonPath("$.rated").value(1))
                 .andExpect(jsonPath("$.queued").value(3))
+                .andExpect(jsonPath("$.editToken").isNotEmpty())
                 .andExpect(jsonPath("$.missingFiles[0]").value("watched.csv"));
     }
 
@@ -99,29 +109,43 @@ class MemberControllerTest {
 
     @Test
     void reuploadReplacesTheFilms() throws Exception {
-        UUID member = createMember();
+        Created member = createMember();
         byte[] newer = Zips.of("watchlist.csv", WATCHLIST_HEADER + "2025-01-01,Heat,1995,https://boxd.it/d\n");
 
-        reupload(member, newer)
+        reupload(member.id(), member.token(), newer)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.watchlist").value(1));
+                .andExpect(jsonPath("$.watchlist").value(1))
+                // doesNotExist() passes on null so check the raw body
+                .andExpect(content().string(not(containsString("editToken"))));
 
-        assertEquals(List.of("Heat"), members.films(member).stream().map(MemberFilm::title).toList());
+        assertEquals(List.of("Heat"), members.films(member.id()).stream().map(MemberFilm::title).toList());
     }
 
     // Validate-then-swap: a broken second upload must not cost the member their first one
     @Test
     void failedReuploadKeepsTheOldFilms() throws Exception {
-        UUID member = createMember();
-        List<MemberFilm> before = members.films(member);
+        Created member = createMember();
+        List<MemberFilm> before = members.films(member.id());
 
-        reupload(member, Zips.of("ratings.csv", RATINGS_HEADER)).andExpect(status().isBadRequest());
+        reupload(member.id(), member.token(), Zips.of("ratings.csv", RATINGS_HEADER)).andExpect(status().isBadRequest());
 
-        assertEquals(before, members.films(member));
+        assertEquals(before, members.films(member.id()));
+    }
+
+    // Share link alone can't overwrite the list
+    @Test
+    void reuploadNeedsTheEditToken() throws Exception {
+        Created member = createMember();
+        List<MemberFilm> before = members.films(member.id());
+
+        reupload(member.id(), null, EXPORT).andExpect(status().isForbidden());
+        reupload(member.id(), "not-the-token", EXPORT).andExpect(status().isForbidden());
+
+        assertEquals(before, members.films(member.id()));
     }
 
     @Test
     void reuploadForUnknownMemberIs404() throws Exception {
-        reupload(UUID.randomUUID(), EXPORT).andExpect(status().isNotFound());
+        reupload(UUID.randomUUID(), "any-token", EXPORT).andExpect(status().isNotFound());
     }
 }

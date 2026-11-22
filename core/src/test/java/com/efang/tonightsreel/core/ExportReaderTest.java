@@ -151,6 +151,43 @@ class ExportReaderTest {
         assertEquals(ExportReader.NOT_AN_EXPORT, rejection(zip));
     }
 
+    @Test
+    void oversizedCsvIsRejected() throws Exception {
+        String huge = WATCHLIST + "x".repeat(ExportReader.MAX_CSV_BYTES);
+
+        assertEquals("watchlist.csv is too large.", rejection(zip(Map.of("watchlist.csv", huge))));
+    }
+
+    // 4MB of short rows is still ~100,000 TMDB lookups
+    @Test
+    void tooManyRowsAreRejected() throws Exception {
+        String header = "Date,Name,Year,Letterboxd URI\n";
+        String row = "2024-10-22,Suzume,2022,https://boxd.it/a\n";
+        int max = ExportReader.MAX_WATCHLIST_ROWS;
+
+        assertEquals(max, read(zip(Map.of("watchlist.csv", header + row.repeat(max)))).watchlist().entries().size());
+        assertTrue(rejection(zip(Map.of("watchlist.csv", header + row.repeat(max + 1)))).contains("more than"));
+    }
+
+    // 0xFF is never valid UTF-8
+    @Test
+    void malformedEntryNameIsRejected() {
+        byte[] zip = RawZip.withRawName(new byte[]{(byte) 0xff, 'a'}, WATCHLIST);
+
+        assertEquals(ExportReader.NOT_AN_EXPORT, rejection(zip));
+    }
+
+    // Error text goes back in the response so it's clipped
+    @Test
+    void longMessagesAreClipped() throws Exception {
+        String hugeHeader = "x".repeat(10_000) + "\n";
+        String hugeYear = WATCHLIST + "2024-01-01,Long,"  + "9".repeat(10_000) + ",https://boxd.it/l\n";
+
+        assertTrue(rejection(zip(Map.of("watchlist.csv", hugeHeader))).length() <= LetterboxdCsv.MAX_MESSAGE_LENGTH);
+        String skipped = read(zip(Map.of("watchlist.csv", hugeYear))).watchlist().skipped().get(0);
+        assertTrue(skipped.length() <= LetterboxdCsv.MAX_MESSAGE_LENGTH, skipped);
+    }
+
     /*
         ZipOutputStream refuses to write two entries with the same name, so a hostile zip has to be
         built by hand: one local file header per entry, stored uncompressed. That is all
@@ -160,25 +197,35 @@ class ExportReaderTest {
         static byte[] of(String... namesAndContents) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             for (int i = 0; i < namesAndContents.length; i += 2) {
-                byte[] name = namesAndContents[i].getBytes(StandardCharsets.UTF_8);
-                byte[] data = namesAndContents[i + 1].getBytes(StandardCharsets.UTF_8);
-                CRC32 crc = new CRC32();
-                crc.update(data);
-
-                writeInt(out, 0x04034b50);           // local file header signature
-                writeShort(out, 20);                 // version needed
-                writeShort(out, 0);                  // flags
-                writeShort(out, 0);                  // method: stored
-                writeInt(out, 0);                    // modified time and date
-                writeInt(out, (int) crc.getValue());
-                writeInt(out, data.length);          // compressed size
-                writeInt(out, data.length);          // uncompressed size
-                writeShort(out, name.length);
-                writeShort(out, 0);                  // extra field length
-                out.writeBytes(name);
-                out.writeBytes(data);
+                entry(out, namesAndContents[i].getBytes(StandardCharsets.UTF_8),
+                        namesAndContents[i + 1].getBytes(StandardCharsets.UTF_8));
             }
             return out.toByteArray();
+        }
+
+        // For names a String can't hold, e.g. invalid UTF-8
+        static byte[] withRawName(byte[] name, String content) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            entry(out, name, content.getBytes(StandardCharsets.UTF_8));
+            return out.toByteArray();
+        }
+
+        private static void entry(ByteArrayOutputStream out, byte[] name, byte[] data) {
+            CRC32 crc = new CRC32();
+            crc.update(data);
+
+            writeInt(out, 0x04034b50);           // local file header signature
+            writeShort(out, 20);                 // version needed
+            writeShort(out, 0);                  // flags
+            writeShort(out, 0);                  // method: stored
+            writeInt(out, 0);                    // modified time and date
+            writeInt(out, (int) crc.getValue());
+            writeInt(out, data.length);          // compressed size
+            writeInt(out, data.length);          // uncompressed size
+            writeShort(out, name.length);
+            writeShort(out, 0);                  // extra field length
+            out.writeBytes(name);
+            out.writeBytes(data);
         }
 
         // Zip headers are little-endian

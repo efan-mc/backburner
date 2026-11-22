@@ -29,6 +29,9 @@ public class LetterboxdCsv {
     private static final List<String> RATINGS_REQUIRED =
             List.of("Date", "Name", "Year", "Letterboxd URI", "Rating");
 
+    // Caps error text, a bad header or cell could be huge
+    static final int MAX_MESSAGE_LENGTH = 200;
+
     public record ParseResult<T>(List<T> entries, List<String> skipped) {
         public ParseResult {
             entries = List.copyOf(entries);
@@ -41,11 +44,20 @@ public class LetterboxdCsv {
     }
 
     public static ParseResult<LetterboxdFilm> parse(Reader reader) throws IOException {
-        return parseRows(reader, REQUIRED, LetterboxdCsv::film);
+        return parse(reader, Integer.MAX_VALUE);
     }
 
     public static ParseResult<RatedFilm> parseRatings(Reader reader) throws IOException {
-        return parseRows(reader, RATINGS_REQUIRED,
+        return parseRatings(reader, Integer.MAX_VALUE);
+    }
+
+    // Stops once past maxRows
+    public static ParseResult<LetterboxdFilm> parse(Reader reader, int maxRows) throws IOException {
+        return parseRows(reader, REQUIRED, maxRows, LetterboxdCsv::film);
+    }
+
+    public static ParseResult<RatedFilm> parseRatings(Reader reader, int maxRows) throws IOException {
+        return parseRows(reader, RATINGS_REQUIRED, maxRows,
                 r -> new RatedFilm(film(r), Double.parseDouble(r.get("Rating"))));
     }
 
@@ -62,7 +74,7 @@ public class LetterboxdCsv {
     }
 
     // Shared by both files: header check, then one T per row, bad rows skipped
-    private static <T> ParseResult<T> parseRows(Reader reader, List<String> required,
+    private static <T> ParseResult<T> parseRows(Reader reader, List<String> required, int maxRows,
                                                 Function<CSVRecord, T> toRow)
             throws IOException {
         List<T> entries = new ArrayList<>();
@@ -83,16 +95,25 @@ public class LetterboxdCsv {
 
             // Parses CSV, catches skipped and adds to skipped list
             for (CSVRecord record : parser) {
+                if (record.getRecordNumber() > maxRows) {
+                    throw new IllegalArgumentException("more than " + maxRows + " rows");
+                }
                 try {
                     entries.add(toRow.apply(record));
                 } catch (RuntimeException e) {
-                    skipped.add("row " + record.getRecordNumber()
-                            + ": " + e.getMessage());
+                    skipped.add(clip("row " + record.getRecordNumber()
+                            + ": " + e.getMessage()));
                 }
             }
         }
 
         return new ParseResult<>(entries, skipped);
+    }
+
+    static String clip(String message) {
+        return message.length() <= MAX_MESSAGE_LENGTH
+                ? message
+                : message.substring(0, MAX_MESSAGE_LENGTH - 1) + "…";
     }
 
     // The four columns every Letterboxd film export shares

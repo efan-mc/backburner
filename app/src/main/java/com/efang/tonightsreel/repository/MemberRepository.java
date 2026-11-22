@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // Who Uploaded and the films in their export
@@ -22,8 +23,24 @@ public class MemberRepository {
         this.jdbc = jdbc;
     }
 
-    public UUID create() {
-        return db.sql("INSERT INTO members DEFAULT VALUES RETURNING id")
+    public UUID create(byte[] editTokenHash) {
+        return db.sql("INSERT INTO members (edit_token_hash) VALUES (:hash) RETURNING id")
+                .param("hash", editTokenHash)
+                .query(UUID.class)
+                .single();
+    }
+
+    public Optional<byte[]> editTokenHash(UUID member) {
+        return db.sql("SELECT edit_token_hash FROM members WHERE id = :member")
+                .param("member", member)
+                .query(byte[].class)
+                .optional();
+    }
+
+    // Locks the member row until commit so re-uploads go one at a time
+    public void lock(UUID member) {
+        db.sql("SELECT id FROM members WHERE id = :member FOR UPDATE")
+                .param("member", member)
                 .query(UUID.class)
                 .single();
     }

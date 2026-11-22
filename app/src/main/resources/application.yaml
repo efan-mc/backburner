@@ -13,5 +13,8 @@ spring:
     virtual:
       enabled: true
 
+uploads:
+  max-concurrent: 4
+
 tmdb:
   token: ${TMDB_TOKEN}

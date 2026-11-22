@@ -23,6 +23,7 @@ class MemberRepositoryTest {
     private static final MemberFilm SNATCH = new MemberFilm("Snatch", 2000, LocalDate.of(2024, 10, 22), null, false);
     private static final MemberFilm SUZUME = new MemberFilm("Suzume", 2022, LocalDate.of(2024, 11, 1), null, false);
     private static final MemberFilm GODFATHER = new MemberFilm("The Godfather", 1972, null, 4.5, true);
+    private static final byte[] NO_TOKEN = new byte[32];
     private static final MemberFilm WATCHED_ONLY = new MemberFilm("Heat", 1995, null, null, true);
 
     @Autowired
@@ -36,7 +37,7 @@ class MemberRepositoryTest {
 
     @Test
     void filmsRoundTrip() {
-        UUID member = members.create();
+        UUID member = members.create(NO_TOKEN);
 
         members.replaceFilms(member, List.of(SNATCH, GODFATHER, WATCHED_ONLY));
 
@@ -47,7 +48,7 @@ class MemberRepositoryTest {
     // Every export is a full snapshot, so a re-upload replaces rather than merges
     @Test
     void reuploadReplacesTheFilms() {
-        UUID member = members.create();
+        UUID member = members.create(NO_TOKEN);
         members.replaceFilms(member, List.of(SNATCH));
 
         members.replaceFilms(member, List.of(SUZUME));
@@ -57,8 +58,16 @@ class MemberRepositoryTest {
 
     @Test
     void existsOnlyForCreatedMembers() {
-        assertTrue(members.exists(members.create()));
+        assertTrue(members.exists(members.create(NO_TOKEN)));
         assertFalse(members.exists(UUID.randomUUID()));
+    }
+
+    @Test
+    void editTokenHashRoundTrips() {
+        byte[] hash = {1, 2, 3};
+
+        assertArrayEquals(hash, members.editTokenHash(members.create(hash)).orElseThrow());
+        assertTrue(members.editTokenHash(UUID.randomUUID()).isEmpty());
     }
 
     // Snatch is already in the catalog; Heat is watched-only so needs nothing from TMDB
@@ -66,7 +75,7 @@ class MemberRepositoryTest {
     void queuesOnlyUnmatchedFilmsThatNeedTmdb() {
         db.sql("INSERT INTO films (tmdb_id, title, metadata_fetched_at, rating_fetched_at) VALUES (107, 'Snatch', now(), now())").update();
         db.sql("INSERT INTO title_matches (title, year, tmdb_id, rule) VALUES ('Snatch', 2000, 107, 'EXACT')").update();
-        UUID member = members.create();
+        UUID member = members.create(NO_TOKEN);
         members.replaceFilms(member, List.of(SNATCH, SUZUME, GODFATHER, WATCHED_ONLY));
 
         assertEquals(2, queue.enqueueUnmatched(member));
@@ -76,8 +85,8 @@ class MemberRepositoryTest {
     // Two members with the same film: one queue row, but both see it as waiting
     @Test
     void sharedFilmIsQueuedOnce() {
-        UUID first = members.create();
-        UUID second = members.create();
+        UUID first = members.create(NO_TOKEN);
+        UUID second = members.create(NO_TOKEN);
         members.replaceFilms(first, List.of(SUZUME));
         members.replaceFilms(second, List.of(SUZUME));
 

@@ -16,10 +16,11 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
-    The limit is lowered to 1KB here so the test doesn't have to send 20MB.
+    Limits lowered so tests don't need 20MB or 5 uploads at once.
+    0 permits means every upload is turned away
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.servlet.multipart.max-file-size=1KB")
+        properties = {"spring.servlet.multipart.max-file-size=1KB", "uploads.max-concurrent=0"})
 @Import(TestcontainersConfig.class)
 class UploadLimitTest {
 
@@ -28,20 +29,30 @@ class UploadLimitTest {
 
     @Test
     void oversizedUploadIs413() throws Exception {
+        assertEquals(413, post(new byte[4 * 1024]).statusCode());
+    }
+
+    @Test
+    void busyServerIs503WithRetryAfter() throws Exception {
+        HttpResponse<String> response = post(new byte[16]);
+
+        assertEquals(503, response.statusCode());
+        assertEquals("5", response.headers().firstValue("Retry-After").orElseThrow());
+    }
+
+    private HttpResponse<String> post(byte[] zip) throws Exception {
         String boundary = "----tonightsreel";
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         body.writeBytes(("--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"export\"; filename=\"export.zip\"\r\n"
                 + "Content-Type: application/zip\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        body.writeBytes(new byte[4 * 1024]);
+        body.writeBytes(zip);
         body.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
 
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/members"))
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
                 .build();
-        HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
-
-        assertEquals(413, response.statusCode());
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 }
