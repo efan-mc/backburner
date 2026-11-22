@@ -3,6 +3,10 @@ spring:
     validate-migration-naming: true
   application:
     name: tonights-reel
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
   config:
     import: optional:file:../.env[.properties]
   threads:
