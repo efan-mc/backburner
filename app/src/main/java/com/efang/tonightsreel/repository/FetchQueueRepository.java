@@ -1,4 +1,5 @@
 package com.efang.tonightsreel.repository;
+import com.efang.tonightsreel.dto.JobsResponse;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -41,6 +42,23 @@ public class FetchQueueRepository {
         return db.sql("SELECT count(*) " + NEEDS_TMDB)
                 .param("member", member)
                 .query(Integer.class)
+                .single();
+    }
+
+    // No title_matches row yet means still queued or being fetched
+    public JobsResponse progress(UUID member) {
+        return db.sql("""
+                        SELECT count(*) AS total,
+                               count(tm.tmdb_id) AS matched,
+                               count(*) FILTER (WHERE tm.rule = 'FAILED') AS failed,
+                               count(*) FILTER (WHERE tm.title IS NULL) AS pending
+                        FROM member_films mf
+                        LEFT JOIN title_matches tm ON tm.title = mf.title AND tm.year = mf.year
+                        WHERE mf.member_id = :member
+                          AND (mf.on_watchlist OR mf.rating IS NOT NULL)""")
+                .param("member", member)
+                .query((rs, row) -> new JobsResponse(rs.getInt("total"), rs.getInt("matched"),
+                        rs.getInt("failed"), rs.getInt("pending"), rs.getInt("pending") == 0))
                 .single();
     }
 

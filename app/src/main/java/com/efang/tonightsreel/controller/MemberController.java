@@ -1,7 +1,9 @@
 package com.efang.tonightsreel.controller;
 
 import com.efang.tonightsreel.core.InvalidExportException;
+import com.efang.tonightsreel.dto.JobsResponse;
 import com.efang.tonightsreel.dto.UploadResponse;
+import com.efang.tonightsreel.service.JobService;
 import com.efang.tonightsreel.service.UploadService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -19,9 +21,11 @@ import java.util.UUID;
 public class MemberController {
 
     private final UploadService uploads;
+    private final JobService jobs;
 
-    public MemberController(UploadService uploads) {
+    public MemberController(UploadService uploads, JobService jobs) {
         this.uploads = uploads;
+        this.jobs = jobs;
     }
 
     // New member for Letterboxd zip
@@ -43,6 +47,12 @@ public class MemberController {
         try (InputStream zip = export.getInputStream()) {
             return uploads.replace(member, bearerToken(authorization), zip);
         }
+    }
+
+    // Polled by the page while processing
+    @GetMapping("/{member}/jobs")
+    public JobsResponse jobs(@PathVariable UUID member) {
+        return jobs.progress(member);
     }
 
     // "Bearer <token>" to token, anything else is no token
