@@ -1,0 +1,76 @@
+package com.efang.tonightsreel.repository;
+
+import com.efang.tonightsreel.core.FilmDetails;
+import com.efang.tonightsreel.core.MatchRule;
+import com.efang.tonightsreel.core.TmdbFilm;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+
+// Shared catalogue: TMDB films and which Letterboxd (title, year) each one matched
+@Repository
+public class FilmRepository {
+    private final JdbcClient db;
+
+    public FilmRepository(JdbcClient db) {
+        this.db = db;
+    }
+
+    // Upserts both, a re-fetch overwrites the old copy
+    public void saveMatch(String title, int year, TmdbFilm film, MatchRule rule) {
+        FilmDetails d = film.details();
+        db.sql("""
+                        INSERT INTO films (tmdb_id, title, release_date, runtime_minutes, poster_path, vote_average,
+                                           genres, keywords, directors, metadata_fetched_at, rating_fetched_at)
+                        VALUES (:id, :title, :releaseDate, :runtime, :poster, :vote,
+                                :genres, :keywords, :directors, now(), now())
+                        ON CONFLICT (tmdb_id) DO UPDATE SET
+                            title = EXCLUDED.title, release_date = EXCLUDED.release_date,
+                            runtime_minutes = EXCLUDED.runtime_minutes, poster_path = EXCLUDED.poster_path,
+                            vote_average = EXCLUDED.vote_average, genres = EXCLUDED.genres,
+                            keywords = EXCLUDED.keywords, directors = EXCLUDED.directors,
+                            metadata_fetched_at = now(), rating_fetched_at = now()""")
+                .param("id", d.tmdbId())
+                .param("title", film.title())
+                .param("releaseDate", releaseDate(d.releaseDate()))
+                .param("runtime", film.runtimeMinutes())
+                .param("poster", film.posterPath())
+                .param("vote", d.voteAverage())
+                .param("genres", d.genres().toArray(String[]::new))
+                .param("keywords", d.keywords().toArray(String[]::new))
+                .param("directors", d.directors().toArray(String[]::new))
+                .update();
+
+        saveRule(title, year, d.tmdbId(), rule);
+    }
+
+    // Remembered so the same title isn't searched again
+    public void saveFailed(String title, int year) {
+        saveRule(title, year, null, MatchRule.FAILED);
+    }
+
+    private void saveRule(String title, int year, Integer tmdbId, MatchRule rule) {
+        db.sql("""
+                        INSERT INTO title_matches (title, year, tmdb_id, rule)
+                        VALUES (:title, :year, :id, :rule)
+                        ON CONFLICT (title, year) DO UPDATE SET
+                            tmdb_id = EXCLUDED.tmdb_id, rule = EXCLUDED.rule, matched_at = now()""")
+                .param("title", title)
+                .param("year", year)
+                .param("id", tmdbId)
+                .param("rule", rule.name())
+                .update();
+    }
+
+    // TMDB sends "" or null for unreleased films
+    private static LocalDate releaseDate(String value) {
+        if (value == null) return null;
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+}

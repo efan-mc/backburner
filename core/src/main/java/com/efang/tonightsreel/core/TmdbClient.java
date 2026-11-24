@@ -20,20 +20,29 @@ import java.time.Duration;
 import java.util.List;
 /*
     Client for the TMDB API
-    Responses are cached to disk
+    Responses are cached to disk, null cacheDir means no cache (server uses database)
  */
 public class TmdbClient {
     private final HttpClient http;
     private final ObjectMapper mapper;
     private final String token;
     private final Path cacheDir; // cache location
+    private final String base;
 
-    private static final String BASE =
+    private static final String DEFAULT_BASE =
             "https://api.themoviedb.org/3";
 
+    // Used when TMDB sends 429 without a usable Retry-After
+    static final Duration DEFAULT_RETRY_AFTER = Duration.ofSeconds(10);
+
     public TmdbClient(String token, Path cacheDir) {
+        this(token, cacheDir, DEFAULT_BASE);
+    }
+
+    public TmdbClient(String token, Path cacheDir, String base) {
         this.token = token;
         this.cacheDir = cacheDir;
+        this.base = base; // swapped for local fake in tests
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
@@ -48,6 +57,9 @@ public class TmdbClient {
     // records for details response from TMDB json file
     record DetailsResponse(
             @JsonProperty("id") int id,
+            @JsonProperty("title") String title,
+            @JsonProperty("runtime") Integer runtime,
+            @JsonProperty("poster_path") String posterPath,
             @JsonProperty("release_date") String releaseDate,
             @JsonProperty("vote_average") double voteAverage,
             @JsonProperty("genres") List<Named> genres,
@@ -64,16 +76,15 @@ public class TmdbClient {
     // Searches by title, returns all relevant information
     public List<Candidate> search(String title) throws
             IOException, InterruptedException {
-        String url = BASE + "/search/movie?query="
+        String url = base + "/search/movie?query="
                 + URLEncoder.encode(title, StandardCharsets.UTF_8);
 
         return parse(fetch(url));
     }
     // Checks for cache before sending request
     private String fetch(String url) throws IOException, InterruptedException {
-        Path cached = cachePath(url);
-        if (Files.exists(cached)) {
-            return Files.readString(cached);
+        if (cacheDir != null && Files.exists(cachePath(url))) {
+            return Files.readString(cachePath(url));
         }
 
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
@@ -86,12 +97,19 @@ public class TmdbClient {
         HttpResponse<String> response =
                 http.send(request, HttpResponse.BodyHandlers.ofString());
 
+        if (response.statusCode() == 429) {
+            throw new TmdbRateLimitedException(retryAfter(response));
+        }
         if (response.statusCode() != 200) {
             throw new IOException("TMDB GET failed: "
-                    + response.statusCode() + url);
+                    + response.statusCode() + " " + url);
+        }
+        if (cacheDir == null) {
+            return response.body();
         }
 
         // adds to cache if it hasn't been fetched before
+        Path cached = cachePath(url);
         Files.createDirectories(cacheDir);
         Path tmp = Files.createTempFile(cacheDir, "tmdb-", ".tmp");
         Files.writeString(tmp, response.body());
@@ -99,6 +117,17 @@ public class TmdbClient {
                 StandardCopyOption.REPLACE_EXISTING);
 
         return response.body();
+    }
+
+    // Retry-After in seconds, anything else falls back to the default
+    private static Duration retryAfter(HttpResponse<?> response) {
+        try {
+            return response.headers().firstValue("Retry-After")
+                    .map(v -> Duration.ofSeconds(Long.parseLong(v.trim())))
+                    .orElse(DEFAULT_RETRY_AFTER);
+        } catch (NumberFormatException e) {
+            return DEFAULT_RETRY_AFTER;
+        }
     }
 
     // Deserialises a TMDB search response body into Candidates
@@ -127,6 +156,11 @@ public class TmdbClient {
 
     // Deserialises a TMDB details body and flattens it into tag lists
     public FilmDetails parseDetails(String json) throws IOException {
+        return parseFilm(json).details();
+    }
+
+    // Same body, plus the fields the catalog stores
+    public TmdbFilm parseFilm(String json) throws IOException {
         DetailsResponse r = mapper.readValue(json, DetailsResponse.class);
 
         List<String> keywords = r.keywords() == null
@@ -141,8 +175,9 @@ public class TmdbClient {
                 .distinct()
                 .toList();
 
-        return new FilmDetails(r.id(), r.releaseDate(), r.voteAverage(),
+        FilmDetails details = new FilmDetails(r.id(), r.releaseDate(), r.voteAverage(),
                 names(r.genres()), keywords, directors);
+        return new TmdbFilm(details, r.title(), r.runtime(), r.posterPath());
     }
 
     // Null-safe
@@ -154,9 +189,13 @@ public class TmdbClient {
 
     // Fetches genres, keywords and credits for single film
     public FilmDetails details(int tmdbId) throws IOException, InterruptedException {
-        String url = BASE + "/movie/" + tmdbId
+        return film(tmdbId).details();
+    }
+
+    public TmdbFilm film(int tmdbId) throws IOException, InterruptedException {
+        String url = base + "/movie/" + tmdbId
                 + "?append_to_response=keywords,credits";
 
-        return parseDetails(fetch(url));
+        return parseFilm(fetch(url));
     }
 }
