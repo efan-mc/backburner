@@ -3,6 +3,8 @@ package com.efang.tonightsreel.repository;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 // Films waiting to be searched from TMDB
@@ -16,6 +18,9 @@ public class FetchQueueRepository {
               AND (mf.on_watchlist OR mf.rating IS NOT NULL)
               AND NOT EXISTS (SELECT 1 FROM title_matches tm
                               WHERE tm.title = mf.title AND tm.year = mf.year)""";
+
+    // One claimed row. attempts is how many times it has failed so far
+    public record QueuedFilm(String title, int year, int attempts) {}
 
     private final JdbcClient db;
 
@@ -37,5 +42,60 @@ public class FetchQueueRepository {
                 .param("member", member)
                 .query(Integer.class)
                 .single();
+    }
+
+    /*
+        Leases up to limit due rows: pushes next_attempt_at forward so nobody else takes them.
+        SKIP LOCKED lets other workers pass rows being claimed instead of waiting on them.
+        A worker that crashes never completes its rows, so they come back when the lease runs out.
+     */
+    public List<QueuedFilm> claim(int limit, Duration lease) {
+        return db.sql("""
+                        UPDATE film_fetch_queue q
+                        SET next_attempt_at = now() + make_interval(secs => :lease)
+                        FROM (SELECT title, year FROM film_fetch_queue
+                              WHERE next_attempt_at <= now()
+                              ORDER BY next_attempt_at
+                              LIMIT :limit
+                              FOR UPDATE SKIP LOCKED) due
+                        WHERE q.title = due.title AND q.year = due.year
+                        RETURNING q.title, q.year, q.attempts""")
+                .param("lease", (double) lease.toSeconds())
+                .param("limit", limit)
+                .query((rs, row) -> new QueuedFilm(rs.getString("title"), rs.getInt("year"), rs.getInt("attempts")))
+                .list();
+    }
+
+    // Done, matched or given up on
+    public void complete(String title, int year) {
+        db.sql("DELETE FROM film_fetch_queue WHERE title = :title AND year = :year")
+                .param("title", title)
+                .param("year", year)
+                .update();
+    }
+
+    // Failed, counts as an attempt and tries again after delay
+    public void retry(String title, int year, Duration delay, String error) {
+        db.sql("""
+                        UPDATE film_fetch_queue
+                        SET attempts = attempts + 1, last_error = left(:error, 500),
+                            next_attempt_at = now() + make_interval(secs => :delay)
+                        WHERE title = :title AND year = :year""")
+                .param("title", title)
+                .param("year", year)
+                .param("delay", (double) delay.toSeconds())
+                .param("error", error)
+                .update();
+    }
+
+    // TMDB said slow down, not the film's fault so no attempt counted
+    public void release(String title, int year, Duration delay) {
+        db.sql("""
+                        UPDATE film_fetch_queue SET next_attempt_at = now() + make_interval(secs => :delay)
+                        WHERE title = :title AND year = :year""")
+                .param("title", title)
+                .param("year", year)
+                .param("delay", (double) delay.toSeconds())
+                .update();
     }
 }
