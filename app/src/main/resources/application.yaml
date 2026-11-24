@@ -21,6 +21,9 @@ fetch:
   max-concurrent: 8
   batch-size: 16
   poll-delay: PT2S
+  refresh-delay: PT1H
+  refresh-batch: 50
+  rating-max-age: P30D
 
 tmdb:
   token: ${TMDB_TOKEN}

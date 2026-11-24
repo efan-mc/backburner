@@ -151,6 +151,83 @@ class FetchWorkerTest {
         assertEquals(0, queued());
     }
 
+    @Test
+    void staleRatingIsRefreshedAndMetadataLeftAlone() {
+        films.saveMatch("Heat", 1995, film(949, "Heat"), MatchRule.EXACT);
+        age(949);
+        FAKE.details.put(949, Reply.ok("{\"id\": 949, \"title\": \"Heat\", \"vote_average\": 8.3}"));
+
+        assertEquals(1, worker.refreshOnce());
+
+        assertEquals(8.3, db.sql("SELECT vote_average FROM films WHERE tmdb_id = 949").query(Double.class).single());
+        assertFalse(stale("rating_fetched_at"));
+        assertTrue(stale("metadata_fetched_at"));
+    }
+
+    @Test
+    void freshRatingIsNotFetched() {
+        films.saveMatch("Heat", 1995, film(949, "Heat"), MatchRule.EXACT);
+
+        assertEquals(0, worker.refreshOnce());
+        assertEquals(0, FAKE.detailCalls.get());
+    }
+
+    @Test
+    void refreshErrorKeepsTheOldRatingUntilNextCycle() {
+        films.saveMatch("Heat", 1995, film(949, "Heat"), MatchRule.EXACT);
+        age(949);
+        FAKE.details.put(949, new Reply(500, null, ""));
+
+        worker.refreshOnce();
+
+        assertEquals(7.9, db.sql("SELECT vote_average FROM films WHERE tmdb_id = 949").query(Double.class).single());
+        assertFalse(stale("rating_fetched_at"));
+    }
+
+    @Test
+    void refreshRateLimitLeavesItStale() {
+        films.saveMatch("Heat", 1995, film(949, "Heat"), MatchRule.EXACT);
+        age(949);
+        FAKE.details.put(949, new Reply(429, "30", ""));
+
+        worker.refreshOnce();
+
+        assertTrue(stale("rating_fetched_at"));
+    }
+
+    // Refresh shares the queue's permits, so it can't push TMDB past the cap either
+    @Test
+    void refreshNeverMoreThanMaxConcurrentAtTmdb() {
+        for (int id = 1; id <= 6; id++) {
+            films.saveMatch("Film" + id, 2000, film(id, "Film" + id), MatchRule.EXACT);
+            age(id);
+            FAKE.details.put(id, Reply.ok("{\"id\": " + id + ", \"title\": \"Film\", \"vote_average\": 7.0}"));
+        }
+        FAKE.delayMillis = 100;
+
+        assertEquals(6, worker.refreshOnce());
+
+        assertEquals(6, FAKE.detailCalls.get());
+        assertEquals(2, FAKE.maxInFlight.get());
+    }
+
+    // Both fetched-at columns pushed back past the 30 day limit
+    private void age(int tmdbId) {
+        db.sql("""
+                        UPDATE films SET rating_fetched_at = now() - interval '31 days',
+                                         metadata_fetched_at = now() - interval '31 days'
+                        WHERE tmdb_id = :id""")
+                .param("id", tmdbId)
+                .update();
+    }
+
+    // Column is a parameter of this test helper only, never user input
+    private boolean stale(String column) {
+        return db.sql("SELECT " + column + " < now() - interval '30 days' FROM films")
+                .query(Boolean.class)
+                .single();
+    }
+
     private void enqueue(String title, int year, int attempts) {
         db.sql("INSERT INTO film_fetch_queue (title, year, attempts) VALUES (:title, :year, :attempts)")
                 .param("title", title)

@@ -8,6 +8,8 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.time.Duration;
+import java.util.List;
 
 // Shared catalogue: TMDB films and which Letterboxd (title, year) each one matched
 @Repository
@@ -55,6 +57,32 @@ public class FilmRepository {
                 .param("id", tmdbId)
                 .query(Boolean.class)
                 .single();
+    }
+
+    public List<Integer> staleRatings(Duration maxAge, int limit) {
+        return db.sql("""
+                        SELECT tmdb_id FROM films
+                        WHERE rating_fetched_at < now() - make_interval(secs => :age)
+                        ORDER BY rating_fetched_at
+                        LIMIT :limit""")
+                .param("age", (double) maxAge.toSeconds())
+                .param("limit", limit)
+                .query(Integer.class)
+                .list();
+    }
+
+    public void saveRating(int tmdbId, double voteAverage) {
+        db.sql("UPDATE films SET vote_average = :vote, rating_fetched_at = now() WHERE tmdb_id = :id")
+                .param("vote", voteAverage)
+                .param("id", tmdbId)
+                .update();
+    }
+
+    // Keeps the old rating until next cycle
+    public void touchRating(int tmdbId) {
+        db.sql("UPDATE films SET rating_fetched_at = now() WHERE tmdb_id = :id")
+                .param("id", tmdbId)
+                .update();
     }
 
     // Remembered so the same title isn't searched again

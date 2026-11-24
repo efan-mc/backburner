@@ -40,18 +40,24 @@ public class FetchWorker {
     private final TransactionTemplate tx;
     private final Semaphore permits;
     private final int batchSize;
+    private final int refreshBatch;
+    private final Duration ratingMaxAge;
 
     private record Fetched(MatchRule rule, Integer tmdbId, TmdbFilm film) {}
 
     public FetchWorker(FetchQueueRepository queue, FilmRepository films, TmdbClient tmdb, TransactionTemplate tx,
                        @Value("${fetch.max-concurrent}") int maxConcurrent,
-                       @Value("${fetch.batch-size}") int batchSize) {
+                       @Value("${fetch.batch-size}") int batchSize,
+                       @Value("${fetch.refresh-batch}") int refreshBatch,
+                       @Value("${fetch.rating-max-age}") Duration ratingMaxAge) {
         this.queue = queue;
         this.films = films;
         this.tmdb = tmdb;
         this.tx = tx;
         this.permits = new Semaphore(maxConcurrent);
         this.batchSize = batchSize;
+        this.refreshBatch = refreshBatch;
+        this.ratingMaxAge = ratingMaxAge;
     }
 
     // Keeps going while batches come back full
@@ -70,6 +76,39 @@ public class FetchWorker {
             batch.forEach(f -> threads.submit(() -> process(f)));
         }
         return batch.size();
+    }
+
+    @Scheduled(fixedDelayString = "${fetch.refresh-delay}")
+    public void refreshRatings() {
+        refreshOnce();
+    }
+
+    // Re-fetches the oldest stale ratings, shares the permits with the queue. Returns how many it tried
+    public int refreshOnce() {
+        List<Integer> stale = films.staleRatings(ratingMaxAge, refreshBatch);
+        try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            stale.forEach(id -> threads.submit(() -> refresh(id)));
+        }
+        return stale.size();
+    }
+
+    void refresh(int tmdbId) {
+        try {
+            TmdbFilm film;
+            permits.acquire();
+            try {
+                film = tmdb.film(tmdbId);
+            } finally {
+                permits.release();
+            }
+            films.saveRating(tmdbId, film.details().voteAverage());
+        } catch (TmdbRateLimitedException e) {
+            // Left stale, the next run tries again
+        } catch (IOException | RuntimeException e) {
+            films.touchRating(tmdbId);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     void process(QueuedFilm f) {

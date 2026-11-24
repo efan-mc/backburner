@@ -15,5 +15,5 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      # Unit tests only: fixtures are committed, so no TMDB token is needed.
+      # No TMDB token needed: tests use a fake TMDB, Postgres comes from Testcontainers
       - run: ./gradlew test --console=plain
