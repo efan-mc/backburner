@@ -16,5 +16,12 @@ spring:
 uploads:
   max-concurrent: 4
 
+fetch:
+  enabled: true
+  max-concurrent: 8
+  batch-size: 16
+  poll-delay: PT2S
+
 tmdb:
   token: ${TMDB_TOKEN}
+  base_url: https://api.themoviedb.org/3

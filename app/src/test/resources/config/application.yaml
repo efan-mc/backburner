@@ -1,0 +1,5 @@
+fetch:
+  enabled: false
+
+tmdb:
+  token: test-token

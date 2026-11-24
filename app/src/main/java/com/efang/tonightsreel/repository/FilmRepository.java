@@ -46,6 +46,17 @@ public class FilmRepository {
         saveRule(title, year, d.tmdbId(), rule);
     }
 
+    public void saveLink(String title, int year, int tmdbId, MatchRule rule) {
+        saveRule(title, year, tmdbId, rule);
+    }
+
+    public boolean exists(int tmdbId) {
+        return db.sql("SELECT EXISTS (SELECT 1 FROM films WHERE tmdb_id = :id)")
+                .param("id", tmdbId)
+                .query(Boolean.class)
+                .single();
+    }
+
     // Remembered so the same title isn't searched again
     public void saveFailed(String title, int year) {
         saveRule(title, year, null, MatchRule.FAILED);
