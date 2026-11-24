@@ -32,7 +32,7 @@ public class FetchWorker {
 
     static final int MAX_ATTEMPTS = 5;
     static final Duration LEASE = Duration.ofMinutes(5);
-    static final Duration BASE_BACKOFF = Duration.ofSeconds(10);
+    static final Duration BASE_BACKOFF = Duration.ofSeconds(30);
 
     private final FetchQueueRepository queue;
     private final FilmRepository films;
