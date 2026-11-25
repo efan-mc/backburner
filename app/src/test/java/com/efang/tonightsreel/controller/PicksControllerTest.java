@@ -13,21 +13,27 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.efang.tonightsreel.Zips.RATINGS_HEADER;
 import static com.efang.tonightsreel.Zips.WATCHLIST_HEADER;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /*
@@ -64,6 +70,7 @@ class PicksControllerTest {
     JdbcClient db;
 
     private UUID member;
+    private String token;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -71,6 +78,7 @@ class PicksControllerTest {
                         .file(new MockMultipartFile("export", "export.zip", "application/zip", EXPORT)))
                 .andReturn().getResponse().getContentAsString();
         member = UUID.fromString(JsonPath.read(body, "$.memberId"));
+        token = JsonPath.read(body, "$.editToken");
 
         match("Heat", 1995, 949, 8.0, List.of("Crime"), List.of("heist"), "Michael Mann");
         match("Snatch", 2000, 107, 7.8, List.of("Crime", "Comedy"), List.of("heist", "diamond"), "Guy Ritchie");
@@ -181,10 +189,69 @@ class PicksControllerTest {
 
     // Visiting pushes back the 30 day purge
     @Test
-    void picksCountAsAVisit() throws Exception {
+    void picksAndProfileCountAsAVisit() throws Exception {
         ageLastSeen();
         mvc.perform(get("/api/members/{m}/picks", member));
         assertFalse(lastSeenIsOld());
+
+        ageLastSeen();
+        mvc.perform(get("/api/members/{m}/profile", member));
+        assertFalse(lastSeenIsOld());
+    }
+
+    @Test
+    void seenNeedsTheEditToken() throws Exception {
+        mvc.perform(post("/api/members/{m}/films/{f}/seen", member, 949)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/members/{m}/films/{f}/seen", member, 949).header(HttpHeaders.AUTHORIZATION, "Bearer nope"))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/members/{m}/picks", member)).andExpect(jsonPath("$.cards[*].title", hasItem("Heat")));
+    }
+
+    @Test
+    void seenFilmLeavesThePicksAndRepeatsAreFine() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/api/members/{m}/films/{f}/seen", member, 949).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                    .andExpect(status().isNoContent());
+        }
+
+        mvc.perform(get("/api/members/{m}/picks", member))
+                .andExpect(jsonPath("$.cards[*].title", not(hasItem("Heat"))));
+    }
+
+    @Test
+    void seenForAFilmNotOnTheListOrNoMemberIs404() throws Exception {
+        mvc.perform(post("/api/members/{m}/films/{f}/seen", member, 123456).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/members/{m}/films/{f}/seen", UUID.randomUUID(), 949).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void profileCountsTheListAndShowsWhatCouldNotBeMatched() throws Exception {
+        mvc.perform(get("/api/members/{m}/profile", member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.watchlist").value(6))
+                .andExpect(jsonPath("$.rated").value(4))
+                .andExpect(jsonPath("$.matched").value(5))
+                .andExpect(jsonPath("$.unmatched[0].title").value("Zzqx Not A Film"))
+                .andExpect(jsonPath("$.unmatched[0].year").value(1999))
+                .andExpect(jsonPath("$.unmatched.length()").value(1));
+    }
+
+    // Crime is on three rated films so it can headline, Mann is on two so it can't
+    @Test
+    void tastePanelOnlyShowsTagsWithEnoughFilms() throws Exception {
+        String body = mvc.perform(get("/api/members/{m}/profile", member)).andReturn().getResponse().getContentAsString();
+
+        List<String> higher = JsonPath.read(body, "$.higher[*].tag");
+        List<String> lower = JsonPath.read(body, "$.lower[*].tag");
+        Set<String> shown = new HashSet<>(higher);
+        shown.addAll(lower);
+        assertTrue(higher.contains("Crime"), "higher " + higher);
+        assertFalse(shown.contains("Michael Mann"));
+        assertFalse(shown.contains("solo"));
+        mvc.perform(get("/api/members/{m}/profile", UUID.randomUUID())).andExpect(status().isNotFound());
     }
 
     // Co-directors both get credit, the Safdies are two people

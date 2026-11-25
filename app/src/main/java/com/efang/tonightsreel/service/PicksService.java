@@ -1,36 +1,38 @@
 package com.efang.tonightsreel.service;
 
-import com.efang.tonightsreel.core.Affinity;
-import com.efang.tonightsreel.core.Dealer;
-import com.efang.tonightsreel.core.Mode;
-import com.efang.tonightsreel.core.Pick;
-import com.efang.tonightsreel.core.Picks;
-import com.efang.tonightsreel.core.TasteProfile;
-import com.efang.tonightsreel.core.Weights;
+import com.efang.tonightsreel.core.*;
 import com.efang.tonightsreel.dto.CardResponse;
 import com.efang.tonightsreel.dto.CardResponse.NamespaceResponse;
 import com.efang.tonightsreel.dto.CardResponse.TagResponse;
 import com.efang.tonightsreel.dto.PicksResponse;
+import com.efang.tonightsreel.dto.ProfileResponse;
+import com.efang.tonightsreel.exception.FilmNotOnListException;
 import com.efang.tonightsreel.exception.MemberNotFoundException;
+import com.efang.tonightsreel.exception.WrongEditTokenException;
 import com.efang.tonightsreel.repository.MemberRepository;
 import com.efang.tonightsreel.repository.PickRepository;
 import com.efang.tonightsreel.repository.PickRepository.FilmInfo;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
 /*
-    The profile is built per request: a few hundred rated rows take milliseconds,
-    and nothing stored means nothing to go stale on re-upload
+    The profile is built per request
  */
 @Service
 public class PicksService {
 
     static final Weights WEIGHTS = Weights.SHIPPED;
+
+    // Taste panel: a tag needs this many rated films
+    static final int MIN_TAG_FILMS = 3;
+    static final int TASTE_TAGS = 5;
+    static final int UNMATCHED_SHOWN = 200;
+
+    private static final List<Namespace> SHOWN = Arrays.stream(Namespace.values())
+            .filter(ns -> WEIGHTS.of(ns) > 0)
+            .toList();
 
     private final MemberRepository members;
     private final PickRepository films;
@@ -53,6 +55,26 @@ public class PicksService {
         return new PicksResponse(mode.name().toLowerCase(), dealt.signal(), cards);
     }
 
+    public ProfileResponse profile(UUID member) {
+        if (!members.touch(member)) throw new MemberNotFoundException(member);
+
+        TasteProfile profile = TasteProfile.build(films.rated(member), Affinity.K);
+        PickRepository.ListCounts counts = films.counts(member);
+        return new ProfileResponse(counts.watchlist(), counts.rated(), counts.matched(),
+                tasteTags(profile.strongest(SHOWN, MIN_TAG_FILMS, TASTE_TAGS, true)),
+                tasteTags(profile.strongest(SHOWN, MIN_TAG_FILMS, TASTE_TAGS, false)),
+                films.unmatched(member, UNMATCHED_SHOWN).stream()
+                        .map(u -> new ProfileResponse.UnmatchedFilm(u.title(), u.year()))
+                        .toList());
+    }
+
+    // Same token check as re-upload: wrong token before anything is written
+    public void markSeen(UUID member, String editToken, int tmdbId) {
+        byte[] hash = members.editTokenHash(member).orElseThrow(() -> new MemberNotFoundException(member));
+        if (!EditTokens.matches(editToken, hash)) throw new WrongEditTokenException();
+        if (members.markSeen(member, tmdbId) == 0) throw new FilmNotOnListException(member, tmdbId);
+    }
+
     private static CardResponse card(Pick p, Map<Integer, FilmInfo> info) {
         FilmInfo f = info.get(p.entry().film().tmdbId());
         List<NamespaceResponse> namespaces = p.namespaces().stream()
@@ -64,6 +86,10 @@ public class PicksService {
                 f.cast(), f.tagline(), f.overview(), f.genres(), f.posterPath(), f.backdropPath(),
                 round(f.voteAverage()), round(p.crowd()), round(p.taste()), round(p.predicted()),
                 namespaces, p.topTags(), p.entry().dateAdded());
+    }
+
+    private static List<ProfileResponse.TasteTag> tasteTags(List<TagAffinity> tags) {
+        return tags.stream().map(t -> new ProfileResponse.TasteTag(t.namespace().name(), t.tag(), round(t.value()))).toList();
     }
 
     private static double round(double v) {

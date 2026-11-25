@@ -44,6 +44,18 @@ public class MemberRepository {
                 .update() == 1;
     }
 
+    // Marks every row of a member's that matched
+    public int markSeen(UUID member, int tmdbId) {
+        return db.sql("""
+                        UPDATE member_films mf SET watched = true
+                        FROM title_matches tm
+                        WHERE tm.title = mf.title AND tm.year = mf.year
+                          AND tm.tmdb_id = :film AND mf.member_id = :member""")
+                .param("member", member)
+                .param("film", tmdbId)
+                .update();
+    }
+
     // Locks the member row until commit so re-uploads go one at a time
     public void lock(UUID member) {
         db.sql("SELECT id FROM members WHERE id = :member FOR UPDATE")

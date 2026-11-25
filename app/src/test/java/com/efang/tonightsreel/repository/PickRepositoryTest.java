@@ -65,6 +65,19 @@ class PickRepositoryTest {
         assertEquals(List.of(), picks.watchlist(member));
     }
 
+    // "Seen it" on one film marks every spelling of it, so it can't come back under the other
+    @Test
+    void markSeenCoversEverySpelling() {
+        UUID member = member(List.of(
+                new MemberFilm("Heat", 1995, LocalDate.of(2024, 1, 1), null, false),
+                new MemberFilm("Heat (1995)", 1995, LocalDate.of(2023, 1, 1), null, false)));
+        save("Heat", 1995, 949);
+        save("Heat (1995)", 1995, 949);
+
+        assertEquals(2, members.markSeen(member, 949));
+        assertEquals(List.of(), picks.watchlist(member));
+    }
+
     // Rated twice under two spellings is one training film with the average rating
     @Test
     void ratedFilmsAverageAcrossSpellings() {

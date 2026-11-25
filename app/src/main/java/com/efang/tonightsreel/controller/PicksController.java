@@ -2,10 +2,15 @@ package com.efang.tonightsreel.controller;
 
 import com.efang.tonightsreel.core.Mode;
 import com.efang.tonightsreel.dto.PicksResponse;
+import com.efang.tonightsreel.dto.ProfileResponse;
 import com.efang.tonightsreel.service.PicksService;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -39,6 +44,19 @@ public class PicksController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Too many excluded films");
         }
         return picks.picks(member, mode(mode), exclude == null ? new HashSet<>() : new HashSet<>(exclude), film);
+    }
+
+    @GetMapping("/profile")
+    public ProfileResponse profile(@PathVariable UUID member) {
+        return picks.profile(member);
+    }
+
+    // "Seen it" changes the list, so it needs the edit token like re-upload does
+    @PostMapping("/films/{tmdbId}/seen")
+    public ResponseEntity<Void> seen(@PathVariable UUID member, @PathVariable int tmdbId,
+                                     @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        picks.markSeen(member, BearerTokens.from(authorization), tmdbId);
+        return ResponseEntity.noContent().build();
     }
 
     private static Mode mode(String value) {

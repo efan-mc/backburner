@@ -45,7 +45,7 @@ public class MemberController {
                                   @RequestParam("export") MultipartFile export)
         throws IOException, InvalidExportException {
         try (InputStream zip = export.getInputStream()) {
-            return uploads.replace(member, bearerToken(authorization), zip);
+            return uploads.replace(member, BearerTokens.from(authorization), zip);
         }
     }
 
@@ -53,12 +53,5 @@ public class MemberController {
     @GetMapping("/{member}/jobs")
     public JobsResponse jobs(@PathVariable UUID member) {
         return jobs.progress(member);
-    }
-
-    // "Bearer <token>" to token, anything else is no token
-    private static String bearerToken(String authorization) {
-        return authorization != null && authorization.startsWith("Bearer ")
-                ? authorization.substring("Bearer ".length())
-                : null;
     }
 }
