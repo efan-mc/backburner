@@ -283,7 +283,8 @@ class FetchWorkerTest {
     }
 
     private static TmdbFilm film(int id, String title) {
-        return new TmdbFilm(new FilmDetails(id, "1995-12-15", 7.9, List.of(), List.of(), List.of()), title, 170, null);
+        return new TmdbFilm(new FilmDetails(id, "1995-12-15", 7.9, List.of(), List.of(), List.of()), title, 170, null,
+                null, null, null, List.of());
     }
 
     private static FakeTmdb start() {

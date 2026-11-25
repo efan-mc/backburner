@@ -25,7 +25,8 @@ class FilmRepositoryTest {
 
     private static final TmdbFilm SNATCH = new TmdbFilm(
             new FilmDetails(107, "2000-09-01", 7.8, List.of("Crime", "Comedy"), List.of("diamond heist"), List.of("Guy Ritchie")),
-            "Snatch", 103, "/snatch.jpg");
+            "Snatch", 103, "/snatch.jpg", "/snatch-wide.jpg", "A stolen diamond.", "Stealin' stones.",
+            List.of("Jason Statham", "Brad Pitt"));
 
     @Autowired
     FilmRepository films;
@@ -44,6 +45,10 @@ class FilmRepositoryTest {
         assertEquals("/snatch.jpg", film.get("poster_path"));
         assertArrayEquals(new String[]{"Crime", "Comedy"}, (String[]) ((Array) film.get("genres")).getArray());
         assertArrayEquals(new String[]{"Guy Ritchie"}, (String[]) ((Array) film.get("directors")).getArray());
+        assertEquals("/snatch-wide.jpg", film.get("backdrop_path"));
+        assertEquals("A stolen diamond.", film.get("overview"));
+        assertEquals("Stealin' stones.", film.get("tagline"));
+        assertArrayEquals(new String[]{"Jason Statham", "Brad Pitt"}, (String[]) ((Array) film.get("top_cast")).getArray());
         assertEquals("EXACT", rule("Snatch", 2000));
     }
 
@@ -52,7 +57,7 @@ class FilmRepositoryTest {
     void savingAgainUpdatesTheFilm() {
         films.saveMatch("Snatch", 2000, SNATCH, MatchRule.EXACT);
         TmdbFilm rerated = new TmdbFilm(new FilmDetails(107, "2000-09-01", 8.1, List.of(), List.of(), List.of()),
-                "Snatch", 103, "/snatch.jpg");
+                "Snatch", 103, "/snatch.jpg", null, null, null, List.of());
 
         films.saveMatch("Snatch", 2000, rerated, MatchRule.EXACT);
 
@@ -98,7 +103,7 @@ class FilmRepositoryTest {
     }
 
     private static TmdbFilm unreleased(int id, String releaseDate) {
-        return new TmdbFilm(new FilmDetails(id, releaseDate, 0, List.of(), List.of(), List.of()), "Untitled", null, null);
+        return new TmdbFilm(new FilmDetails(id, releaseDate, 0, List.of(), List.of(), List.of()), "Untitled", null, null, null, null, null, List.of());
     }
 
     private String rule(String title, int year) {

@@ -115,6 +115,27 @@ public class TmdbClientTest {
         assertEquals(103, snatch.runtimeMinutes());
         assertEquals("/kIBMvdZ3qLUycHLbT6IFs7UtaCq.jpg", snatch.posterPath());
         assertEquals(List.of("Guy Ritchie"), snatch.details().directors());
+        assertEquals("/32V4uHVRU2fbDsQl1dsYsZm3uba.jpg", snatch.backdropPath());
+        assertEquals("Stealin' stones and breakin' bones.", snatch.tagline());
+        assertTrue(snatch.overview().startsWith("Unscrupulous boxing promoters"));
+        assertEquals(List.of("Jason Statham", "Alan Ford", "Stephen Graham"), snatch.topCast());
+    }
+
+    // Cast comes back in billing order even if TMDB sends it shuffled, blanks become null
+    @Test
+    void castIsBillingOrderAndBlanksAreNull() throws Exception {
+        var client = new TmdbClient("unused", null);
+        String json = """
+                {"id": 1, "title": "X", "vote_average": 6.0, "tagline": "", "overview": " ",
+                 "credits": {"crew": [], "cast": [{"name": "C", "order": 2}, {"name": "A", "order": 0},
+                                                  {"name": "D", "order": 3}, {"name": "B", "order": 1}]}}""";
+
+        TmdbFilm film = client.parseFilm(json);
+
+        assertEquals(List.of("A", "B", "C"), film.topCast());
+        assertNull(film.tagline());
+        assertNull(film.overview());
+        assertNull(film.backdropPath());
     }
 
     // Server passes no cache dir, the database is its cache

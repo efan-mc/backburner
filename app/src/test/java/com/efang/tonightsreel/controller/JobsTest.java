@@ -96,6 +96,7 @@ class JobsTest {
     }
 
     private static TmdbFilm snatch() {
-        return new TmdbFilm(new FilmDetails(107, "2000-09-01", 7.8, List.of(), List.of(), List.of()), "Snatch", 103, null);
+        return new TmdbFilm(new FilmDetails(107, "2000-09-01", 7.8, List.of(), List.of(), List.of()), "Snatch", 103, null,
+                null, null, null, List.of());
     }
 }

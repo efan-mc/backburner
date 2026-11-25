@@ -25,14 +25,18 @@ public class FilmRepository {
         FilmDetails d = film.details();
         db.sql("""
                         INSERT INTO films (tmdb_id, title, release_date, runtime_minutes, poster_path, vote_average,
-                                           genres, keywords, directors, metadata_fetched_at, rating_fetched_at)
+                                           genres, keywords, directors, backdrop_path, overview, tagline, top_cast,
+                                           metadata_fetched_at, rating_fetched_at)
                         VALUES (:id, :title, :releaseDate, :runtime, :poster, :vote,
-                                :genres, :keywords, :directors, now(), now())
+                                :genres, :keywords, :directors, :backdrop, :overview, :tagline, :cast,
+                                now(), now())
                         ON CONFLICT (tmdb_id) DO UPDATE SET
                             title = EXCLUDED.title, release_date = EXCLUDED.release_date,
                             runtime_minutes = EXCLUDED.runtime_minutes, poster_path = EXCLUDED.poster_path,
                             vote_average = EXCLUDED.vote_average, genres = EXCLUDED.genres,
                             keywords = EXCLUDED.keywords, directors = EXCLUDED.directors,
+                            backdrop_path = EXCLUDED.backdrop_path, overview = EXCLUDED.overview,
+                            tagline = EXCLUDED.tagline, top_cast = EXCLUDED.top_cast,
                             metadata_fetched_at = now(), rating_fetched_at = now()""")
                 .param("id", d.tmdbId())
                 .param("title", film.title())
@@ -43,6 +47,10 @@ public class FilmRepository {
                 .param("genres", d.genres().toArray(String[]::new))
                 .param("keywords", d.keywords().toArray(String[]::new))
                 .param("directors", d.directors().toArray(String[]::new))
+                .param("backdrop", film.backdropPath())
+                .param("overview", film.overview())
+                .param("tagline", film.tagline())
+                .param("cast", film.topCast().toArray(String[]::new))
                 .update();
 
         saveRule(title, year, d.tmdbId(), rule);

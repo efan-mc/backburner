@@ -17,6 +17,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 /*
     Client for the TMDB API
@@ -31,6 +32,9 @@ public class TmdbClient {
 
     private static final String DEFAULT_BASE =
             "https://api.themoviedb.org/3";
+
+    // Actors shown on the page
+    static final int TOP_CAST = 3;
 
     // Used when TMDB sends 429 without a usable Retry-After
     static final Duration DEFAULT_RETRY_AFTER = Duration.ofSeconds(10);
@@ -60,6 +64,9 @@ public class TmdbClient {
             @JsonProperty("title") String title,
             @JsonProperty("runtime") Integer runtime,
             @JsonProperty("poster_path") String posterPath,
+            @JsonProperty("backdrop_path") String backdropPath,
+            @JsonProperty("overview") String overview,
+            @JsonProperty("tagline") String tagline,
             @JsonProperty("release_date") String releaseDate,
             @JsonProperty("vote_average") double voteAverage,
             @JsonProperty("genres") List<Named> genres,
@@ -69,9 +76,12 @@ public class TmdbClient {
 
     record Named(@JsonProperty("name") String name) {}
     record KeywordsBlock(@JsonProperty("keywords") List<Named> keywords) {}
-    record CreditsBlock(@JsonProperty("crew") List<CrewMember> crew) {}
+    record CreditsBlock(@JsonProperty("crew") List<CrewMember> crew,
+                        @JsonProperty("cast") List<CastMember> cast) {}
     record CrewMember(@JsonProperty("name") String name,
                       @JsonProperty("job") String job) {}
+    record CastMember(@JsonProperty("name") String name,
+                      @JsonProperty("order") int order) {}
 
     // Searches by title, returns all relevant information
     public List<Candidate> search(String title) throws
@@ -177,7 +187,22 @@ public class TmdbClient {
 
         FilmDetails details = new FilmDetails(r.id(), r.releaseDate(), r.voteAverage(),
                 names(r.genres()), keywords, directors);
-        return new TmdbFilm(details, r.title(), r.runtime(), r.posterPath());
+        // Billing order, TMDB usually sends it sorted but doesn't promise to
+        List<String> topCast = r.credits() == null || r.credits().cast() == null
+                ? List.of()
+                : r.credits().cast().stream()
+                .sorted(Comparator.comparingInt(CastMember::order))
+                .map(CastMember::name)
+                .limit(TOP_CAST)
+                .toList();
+
+        return new TmdbFilm(details, r.title(), r.runtime(), r.posterPath(),
+                blankToNull(r.backdropPath()), blankToNull(r.overview()), blankToNull(r.tagline()), topCast);
+    }
+
+    // TMDB sends "" for a missing tagline or overview
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s;
     }
 
     // Null-safe
