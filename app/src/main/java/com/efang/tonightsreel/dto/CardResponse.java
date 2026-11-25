@@ -9,9 +9,13 @@ public record CardResponse(int tmdbId, String title, Integer year, Integer runti
                            List<String> cast, String tagline, String overview, List<String> genres,
                            String posterPath, String backdropPath, double tmdbRating,
                            double crowd, double taste, double predicted,
-                           List<NamespaceResponse> namespaces, List<String> topTags, LocalDate dateAdded) {
+                           List<NamespaceResponse> namespaces, List<String> topTags, LocalDate dateAdded,
+                           List<RatedFilmResponse> becauseYouRated) {
 
     public record NamespaceResponse(String namespace, double value, List<TagResponse> tags) {}
 
     public record TagResponse(String tag, double value) {}
+
+    // A film you rated that shares this one's strongest tags, for the card back
+    public record RatedFilmResponse(String title, Integer year, double rating, List<String> tags) {}
 }

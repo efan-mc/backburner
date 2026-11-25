@@ -29,6 +29,8 @@ public class PicksService {
     static final int MIN_TAG_FILMS = 3;
     static final int TASTE_TAGS = 5;
     static final int UNMATCHED_SHOWN = 200;
+    // "Because you rated" rows per card
+    static final int EVIDENCE_SHOWN = 3;
 
     private static final List<Namespace> SHOWN = Arrays.stream(Namespace.values())
             .filter(ns -> WEIGHTS.of(ns) > 0)
@@ -45,13 +47,25 @@ public class PicksService {
     public PicksResponse picks(UUID member, Mode mode, Set<Integer> exclude, Integer pinned) {
         if (!members.touch(member)) throw new MemberNotFoundException(member);
 
-        TasteProfile profile = TasteProfile.build(films.rated(member), Affinity.K);
+        List<Rated> rated = films.rated(member);
+        TasteProfile profile = TasteProfile.build(rated, Affinity.K);
         Picks dealt = Dealer.deal(mode.pool(films.watchlist(member)), profile, WEIGHTS,
                 exclude, pinned, ThreadLocalRandom.current());
 
-        // One round trip for the whole hand
-        Map<Integer, FilmInfo> info = films.info(dealt.cards().stream().map(p -> p.entry().film().tmdbId()).toList());
-        List<CardResponse> cards = dealt.cards().stream().map(p -> card(p, info)).toList();
+        Map<Integer, List<RatedEvidence>> evidence = new HashMap<>();
+        Set<Integer> ids = new HashSet<>();
+        for (Pick p : dealt.cards()) {
+            int id = p.entry().film().tmdbId();
+            List<RatedEvidence> because = Evidence.becauseYouRated(p.entry().film(), rated, profile, WEIGHTS, EVIDENCE_SHOWN);
+            evidence.put(id, because);
+            ids.add(id);
+            because.forEach(e -> ids.add(e.tmdbId()));
+        }
+        // One round trip for the cards and every film they cite
+        Map<Integer, FilmInfo> info = films.info(ids);
+        List<CardResponse> cards = dealt.cards().stream()
+                .map(p -> card(p, info, evidence.get(p.entry().film().tmdbId())))
+                .toList();
         return new PicksResponse(mode.name().toLowerCase(), dealt.signal(), cards);
     }
 
@@ -75,7 +89,7 @@ public class PicksService {
         if (members.markSeen(member, tmdbId) == 0) throw new FilmNotOnListException(member, tmdbId);
     }
 
-    private static CardResponse card(Pick p, Map<Integer, FilmInfo> info) {
+    private static CardResponse card(Pick p, Map<Integer, FilmInfo> info, List<RatedEvidence> because) {
         FilmInfo f = info.get(p.entry().film().tmdbId());
         List<NamespaceResponse> namespaces = p.namespaces().stream()
                 .map(ns -> new NamespaceResponse(ns.namespace().name(), round(ns.value()),
@@ -85,7 +99,13 @@ public class PicksService {
                 f.directors().isEmpty() ? null : String.join(" & ", f.directors()),
                 f.cast(), f.tagline(), f.overview(), f.genres(), f.posterPath(), f.backdropPath(),
                 round(f.voteAverage()), round(p.crowd()), round(p.taste()), round(p.predicted()),
-                namespaces, p.topTags(), p.entry().dateAdded());
+                namespaces, p.topTags(), p.entry().dateAdded(),
+                because.stream()
+                        .map(e -> {
+                            FilmInfo rated = info.get(e.tmdbId());
+                            return new CardResponse.RatedFilmResponse(rated.title(), rated.year(), e.rating(), e.sharedTags());
+                        })
+                        .toList());
     }
 
     private static List<ProfileResponse.TasteTag> tasteTags(List<TagAffinity> tags) {

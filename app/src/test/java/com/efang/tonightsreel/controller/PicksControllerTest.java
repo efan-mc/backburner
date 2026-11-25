@@ -254,6 +254,21 @@ class PicksControllerTest {
         mvc.perform(get("/api/members/{m}/profile", UUID.randomUUID())).andExpect(status().isNotFound());
     }
 
+    // Heat is lifted by Crime: the evidence is the Crime films rated above average, never the 3.0 or 2.0 ones
+    @Test
+    void becauseYouRatedCitesFilmsYouRatedUp() throws Exception {
+        String body = mvc.perform(get("/api/members/{m}/picks", member)).andReturn().getResponse().getContentAsString();
+
+        List<Map<String, Object>> because = (List<Map<String, Object>>) card(body, 949).get("becauseYouRated");
+        List<Object> titles = because.stream().map(b -> b.get("title")).toList();
+        assertFalse(because.isEmpty());
+        assertTrue(titles.stream().allMatch(t -> t.equals("Collateral") || t.equals("Lock Stock")), titles.toString());
+        Map<String, Object> first = because.get(0);
+        assertTrue(((Number) first.get("rating")).doubleValue() >= 4.5);
+        assertTrue(((List<?>) first.get("tags")).contains("Crime"));
+        assertNotNull(first.get("year"));
+    }
+
     // Co-directors both get credit, the Safdies are two people
     @Test
     void coDirectorsAreJoined() throws Exception {
