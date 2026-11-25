@@ -2,8 +2,10 @@ package com.efang.tonightsreel.controller;
 
 import com.efang.tonightsreel.core.InvalidExportException;
 import com.efang.tonightsreel.dto.JobsResponse;
+import com.efang.tonightsreel.dto.SampleResponse;
 import com.efang.tonightsreel.dto.UploadResponse;
 import com.efang.tonightsreel.service.JobService;
+import com.efang.tonightsreel.service.SampleService;
 import com.efang.tonightsreel.service.UploadService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -22,10 +24,18 @@ public class MemberController {
 
     private final UploadService uploads;
     private final JobService jobs;
+    private final SampleService sample;
 
-    public MemberController(UploadService uploads, JobService jobs) {
+    public MemberController(UploadService uploads, JobService jobs, SampleService sample) {
         this.uploads = uploads;
         this.jobs = jobs;
+        this.sample = sample;
+    }
+
+    // The "Try a sample watchlist" button
+    @PostMapping("/sample")
+    public SampleResponse sample() {
+        return new SampleResponse(sample.ensure(), true);
     }
 
     // New member for Letterboxd zip

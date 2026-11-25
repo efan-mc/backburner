@@ -25,6 +25,11 @@ fetch:
   refresh-batch: 50
   rating-max-age: P30D
 
+sample:
+  enabled: true
+  # Fixed so the purge can skip it and the button always lands on the same list
+  member-id: 5a3b1e00-0000-4000-8000-000000000001
+
 tmdb:
   token: ${TMDB_TOKEN}
   base-url: https://api.themoviedb.org/3

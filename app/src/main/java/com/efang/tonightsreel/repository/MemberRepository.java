@@ -30,6 +30,14 @@ public class MemberRepository {
                 .single();
     }
 
+    // Same as create but with a fixed id, for the sample member. False if it already existed
+    public boolean createWithId(UUID id, byte[] editTokenHash) {
+        return db.sql("INSERT INTO members (id, edit_token_hash) VALUES (:id, :hash) ON CONFLICT (id) DO NOTHING")
+                .param("id", id)
+                .param("hash", editTokenHash)
+                .update() == 1;
+    }
+
     public Optional<byte[]> editTokenHash(UUID member) {
         return db.sql("SELECT edit_token_hash FROM members WHERE id = :member")
                 .param("member", member)

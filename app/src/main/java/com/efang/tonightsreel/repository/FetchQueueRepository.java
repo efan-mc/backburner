@@ -45,8 +45,12 @@ public class FetchQueueRepository {
                 .single();
     }
 
+    // Posters shown on the matching screen
+    static final int POSTERS = 20;
+
     // No title_matches row yet means still queued or being fetched
     public JobsResponse progress(UUID member) {
+        List<String> posters = posters(member);
         return db.sql("""
                         SELECT count(*) AS total,
                                count(tm.tmdb_id) AS matched,
@@ -58,8 +62,26 @@ public class FetchQueueRepository {
                           AND (mf.on_watchlist OR mf.rating IS NOT NULL)""")
                 .param("member", member)
                 .query((rs, row) -> new JobsResponse(rs.getInt("total"), rs.getInt("matched"),
-                        rs.getInt("failed"), rs.getInt("pending"), rs.getInt("pending") == 0))
+                        rs.getInt("failed"), rs.getInt("pending"), rs.getInt("pending") == 0, posters))
                 .single();
+    }
+
+    // matched_at belongs to the shared catalog, so this is only roughly "newest for this member"
+    private List<String> posters(UUID member) {
+        return db.sql("""
+                        SELECT f.poster_path
+                        FROM member_films mf
+                        JOIN title_matches tm ON tm.title = mf.title AND tm.year = mf.year
+                        JOIN films f ON f.tmdb_id = tm.tmdb_id
+                        WHERE mf.member_id = :member AND f.poster_path IS NOT NULL
+                          AND (mf.on_watchlist OR mf.rating IS NOT NULL)
+                        GROUP BY f.tmdb_id, f.poster_path
+                        ORDER BY max(tm.matched_at) DESC
+                        LIMIT :limit""")
+                .param("member", member)
+                .param("limit", POSTERS)
+                .query(String.class)
+                .list();
     }
 
     /*

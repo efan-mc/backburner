@@ -279,6 +279,31 @@ class PicksControllerTest {
         assertEquals("Josh Safdie & Benny Safdie", card(body, 64690).get("director"));
     }
 
+    // Another member's films never show on this member's matching screen
+    @Test
+    void postersAreOnlyThisMembersFilms() throws Exception {
+        mvc.perform(multipart("/api/members").file(new MockMultipartFile("export", "o.zip", "application/zip",
+                Zips.of("watchlist.csv", WATCHLIST_HEADER + "2024-01-01,Someone Else's Film,2010,https://boxd.it/z\n"))));
+        match("Someone Else's Film", 2010, 777, 7.0, List.of("Drama"), List.of(), "Nobody");
+
+        String body = mvc.perform(get("/api/members/{m}/jobs", member)).andReturn().getResponse().getContentAsString();
+
+        List<String> posters = JsonPath.read(body, "$.posters");
+        assertFalse(posters.contains("/someone-else's-film.jpg"), posters.toString());
+    }
+
+    @Test
+    void jobsCarryPostersOfMatchedFilms() throws Exception {
+        String body = mvc.perform(get("/api/members/{m}/jobs", member))
+                .andExpect(jsonPath("$.done").value(true))
+                .andReturn().getResponse().getContentAsString();
+
+        List<String> posters = JsonPath.read(body, "$.posters");
+        assertTrue(posters.containsAll(List.of("/heat.jpg", "/snatch.jpg", "/thief.jpg")), posters.toString());
+        assertTrue(posters.size() <= 20);
+        assertEquals(posters.size(), new HashSet<>(posters).size());
+    }
+
     private void match(String title, int year, int id, double vote, List<String> genres, List<String> keywords,
                        String director) {
         match(title, year, id, vote, genres, keywords, List.of(director));

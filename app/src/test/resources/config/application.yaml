@@ -1,5 +1,9 @@
 fetch:
   enabled: false
 
+# On in SampleServiceTest only, otherwise every test context would carry an extra member
+sample:
+  enabled: false
+
 tmdb:
   token: test-token

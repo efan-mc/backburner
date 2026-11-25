@@ -61,3 +61,6 @@ docs/
 
 # Brainstorm mockups
 .superpowers/
+
+# The fake sample export is the one zip that ships
+!app/src/main/resources/sample/sample-export.zip
