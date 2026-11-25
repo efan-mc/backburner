@@ -5,6 +5,8 @@ import java.util.List;
 
 public record Weights(double genre, double keyword, double decade, double director, double scale) {
 
+    public static final Weights SHIPPED = new Weights(0.3, 0.4, 0.0, 0.3, 4.0);
+
     public Weights(double genre, double keyword, double decade, double director) {
         this(genre, keyword, decade, director, 1.0);
     }

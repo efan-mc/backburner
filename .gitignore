@@ -58,3 +58,6 @@ local/
 
 # Design docs stay local
 docs/
+
+# Brainstorm mockups
+.superpowers/

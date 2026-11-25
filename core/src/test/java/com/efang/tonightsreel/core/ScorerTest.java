@@ -93,4 +93,10 @@ public class ScorerTest {
 
         assertEquals(4.0, Scorer.predict(film(List.of("Crime"), List.of()), PROFILE, keywordOnly), EPS);
     }
+
+    // The weights the evaluation chose (spec 11.1)
+    @Test
+    void shippedWeights() {
+        assertEquals(new Weights(0.3, 0.4, 0.0, 0.3, 4.0), Weights.SHIPPED);
+    }
 }

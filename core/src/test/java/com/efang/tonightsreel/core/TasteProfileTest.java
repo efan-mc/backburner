@@ -147,4 +147,34 @@ public class TasteProfileTest {
         for (int i = 0; i < TasteProfile.MIN_VOTED; i++) flat.add(voted(4.0, 7.0, List.of()));
         assertEquals(5.0, TasteProfile.build(flat, 4).baseline(withVote(9.0)), EPS);
     }
+
+    @Test
+    void countsRatedFilmsAndFilmsPerTag() {
+        TasteProfile p = TasteProfile.build(TRAINING, 4);
+
+        assertEquals(3, p.rated());
+        assertEquals(2, p.count(Namespace.KEYWORD, "london"));
+        assertEquals(1, p.count(Namespace.DIRECTOR, "X"));
+        assertEquals(0, p.count(Namespace.KEYWORD, "hitman"));
+    }
+
+    // Taste panel: strongest tags each way, flukes from one or two films left out
+    @Test
+    void strongestTagsNeedEnoughFilms() {
+        List<Rated> training = new ArrayList<>();
+        for (int i = 0; i < 3; i++) training.add(rated(5.0, "2000-01-01", List.of("Crime"), List.of("heist"), "X"));
+        for (int i = 0; i < 3; i++) training.add(rated(2.0, "2000-01-01", List.of("Drama"), List.of("musical"), "Y"));
+        training.add(rated(5.0, "2000-01-01", List.of("Crime"), List.of("one-off"), "Z"));
+        TasteProfile p = TasteProfile.build(training, 4);
+        List<Namespace> shown = List.of(Namespace.GENRE, Namespace.KEYWORD);
+
+        List<TagAffinity> higher = p.strongest(shown, 3, 5, true);
+        List<TagAffinity> lower = p.strongest(shown, 3, 5, false);
+
+        assertEquals(List.of("Crime", "heist"), higher.stream().map(TagAffinity::tag).sorted().toList());
+        assertEquals(List.of("Drama", "musical"), lower.stream().map(TagAffinity::tag).sorted().toList());
+        assertTrue(higher.get(0).value() >= higher.get(1).value());
+        assertTrue(lower.get(0).value() <= lower.get(1).value());
+        assertEquals(1, p.strongest(shown, 3, 1, true).size());
+    }
 }
