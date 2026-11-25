@@ -37,6 +37,13 @@ public class MemberRepository {
                 .optional();
     }
 
+    // A visit pushes back the 30 day purge
+    public boolean touch(UUID member) {
+        return db.sql("UPDATE members SET last_seen_at = now() WHERE id = :member")
+                .param("member", member)
+                .update() == 1;
+    }
+
     // Locks the member row until commit so re-uploads go one at a time
     public void lock(UUID member) {
         db.sql("SELECT id FROM members WHERE id = :member FOR UPDATE")

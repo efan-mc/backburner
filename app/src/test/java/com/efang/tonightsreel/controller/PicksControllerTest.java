@@ -1,0 +1,233 @@
+package com.efang.tonightsreel.controller;
+
+import com.efang.tonightsreel.TestcontainersConfig;
+import com.efang.tonightsreel.Zips;
+import com.efang.tonightsreel.core.FilmDetails;
+import com.efang.tonightsreel.core.MatchRule;
+import com.efang.tonightsreel.core.TmdbFilm;
+import com.efang.tonightsreel.repository.FilmRepository;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static com.efang.tonightsreel.Zips.RATINGS_HEADER;
+import static com.efang.tonightsreel.Zips.WATCHLIST_HEADER;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/*
+    A member with four unwatched matched films, one watched, one TMDB couldn't place, and four ratings
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfig.class)
+@Transactional
+class PicksControllerTest {
+
+    private static final byte[] EXPORT = Zips.of(
+            "watchlist.csv", WATCHLIST_HEADER
+                    + "2024-01-01,Heat,1995,https://boxd.it/a\n"
+                    + "2023-01-01,Snatch,2000,https://boxd.it/b\n"
+                    + "2020-01-01,Thief,1981,https://boxd.it/c\n"
+                    + "2025-01-01,Drive,2011,https://boxd.it/d\n"
+                    + "2022-01-01,Zzqx Not A Film,1999,https://boxd.it/e\n"
+                    + "2021-01-01,Seen One,2001,https://boxd.it/f\n",
+            "ratings.csv", RATINGS_HEADER
+                    + "2024-02-01,Collateral,2004,https://boxd.it/g,4.5\n"
+                    + "2024-02-02,Manhunter,1986,https://boxd.it/h,3.0\n"
+                    + "2024-02-03,Lock Stock,1998,https://boxd.it/i,5.0\n"
+                    + "2024-02-04,Ronin,1998,https://boxd.it/j,2.0\n",
+            "watched.csv", WATCHLIST_HEADER + "2024-03-01,Seen One,2001,https://boxd.it/f\n");
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    FilmRepository films;
+
+    @Autowired
+    JdbcClient db;
+
+    private UUID member;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        String body = mvc.perform(multipart("/api/members")
+                        .file(new MockMultipartFile("export", "export.zip", "application/zip", EXPORT)))
+                .andReturn().getResponse().getContentAsString();
+        member = UUID.fromString(JsonPath.read(body, "$.memberId"));
+
+        match("Heat", 1995, 949, 8.0, List.of("Crime"), List.of("heist"), "Michael Mann");
+        match("Snatch", 2000, 107, 7.8, List.of("Crime", "Comedy"), List.of("heist", "diamond"), "Guy Ritchie");
+        match("Thief", 1981, 11524, 7.2, List.of("Crime"), List.of("safecracker"), "Michael Mann");
+        match("Drive", 2011, 64690, 7.5, List.of("Drama"), List.of("getaway"), "Nicolas Winding Refn");
+        match("Seen One", 2001, 5, 6.0, List.of("Drama"), List.of(), "Someone");
+        films.saveFailed("Zzqx Not A Film", 1999);
+        // Crime on three rated films, Mann on only two, so only Crime can reach the taste panel
+        match("Collateral", 2004, 1949, 7.5, List.of("Crime"), List.of(), "Michael Mann");
+        match("Manhunter", 1986, 11454, 6.8, List.of("Crime"), List.of(), "Michael Mann");
+        match("Lock Stock", 1998, 100, 7.5, List.of("Crime"), List.of(), "Guy Ritchie");
+        match("Ronin", 1998, 8195, 7.0, List.of("Action"), List.of("solo"), "John Frankenheimer");
+    }
+
+    @Test
+    void picksAreTheUnwatchedMatchedWatchlist() throws Exception {
+        String body = mvc.perform(get("/api/members/{m}/picks", member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").value("tonight"))
+                .andExpect(jsonPath("$.cards[*].title").value(containsInAnyOrder("Heat", "Snatch", "Thief", "Drive")))
+                .andReturn().getResponse().getContentAsString();
+
+        // The card carries everything the page shows
+        Map<String, Object> heat = card(body, 949);
+        assertEquals("Heat", heat.get("title"));
+        assertEquals(1995, heat.get("year"));
+        assertEquals(170, heat.get("runtimeMinutes"));
+        assertEquals("Michael Mann", heat.get("director"));
+        assertEquals(List.of("Al Pacino", "Robert De Niro"), heat.get("cast"));
+        assertEquals("/heat.jpg", heat.get("posterPath"));
+        assertEquals("/heat-wide.jpg", heat.get("backdropPath"));
+        assertEquals("2024-01-01", heat.get("dateAdded"));
+        assertEquals(8.0, ((Number) heat.get("tmdbRating")).doubleValue(), 1e-9);
+    }
+
+    // crowd + taste = predicted, and the three bars add up to taste
+    @Test
+    void cardNumbersAddUp() throws Exception {
+        String body = mvc.perform(get("/api/members/{m}/picks", member)).andReturn().getResponse().getContentAsString();
+
+        List<Map<String, Object>> cards = JsonPath.read(body, "$.cards");
+        for (Map<String, Object> c : cards) {
+            double crowd = num(c.get("crowd")), taste = num(c.get("taste")), predicted = num(c.get("predicted"));
+            assertEquals(predicted, crowd + taste, 0.002);
+            List<Map<String, Object>> namespaces = (List<Map<String, Object>>) c.get("namespaces");
+            assertEquals(List.of("GENRE", "KEYWORD", "DIRECTOR"), namespaces.stream().map(n -> n.get("namespace")).toList());
+            assertEquals(taste, namespaces.stream().mapToDouble(n -> num(n.get("value"))).sum(), 0.004);
+        }
+    }
+
+    @Test
+    void backlogIsTheOldestQuarter() throws Exception {
+        mvc.perform(get("/api/members/{m}/picks", member).param("mode", "backlog"))
+                .andExpect(jsonPath("$.mode").value("backlog"))
+                .andExpect(jsonPath("$.cards[*].title").value(containsInAnyOrder("Thief")));
+    }
+
+    @Test
+    void excludedFilmsStayOutAndASharedPickComesFirst() throws Exception {
+        mvc.perform(get("/api/members/{m}/picks", member).param("exclude", "949,107"))
+                .andExpect(jsonPath("$.cards[*].title").value(containsInAnyOrder("Thief", "Drive")));
+
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(get("/api/members/{m}/picks", member).param("film", "64690"))
+                    .andExpect(jsonPath("$.cards[0].title").value("Drive"))
+                    .andExpect(jsonPath("$.cards.length()").value(4));
+        }
+    }
+
+    @Test
+    void everyFilmExcludedIsAnEmptyHandNotAnError() throws Exception {
+        mvc.perform(get("/api/members/{m}/picks", member).param("exclude", "949,107,11524,64690"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cards.length()").value(0));
+    }
+
+    @Test
+    void badRequestsAreProblems() throws Exception {
+        mvc.perform(get("/api/members/{m}/picks", member).param("mode", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("mode must be tonight or backlog"));
+        mvc.perform(get("/api/members/{m}/picks", member).param("exclude", "heat"))
+                .andExpect(status().isBadRequest());
+        String tooMany = String.join(",", java.util.stream.IntStream.range(0, 501).mapToObj(String::valueOf).toList());
+        mvc.perform(get("/api/members/{m}/picks", member).param("exclude", tooMany))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/members/{m}/picks", UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
+
+    // Upper case works too, people type URLs
+    @Test
+    void modeIgnoresCase() throws Exception {
+        mvc.perform(get("/api/members/{m}/picks", member).param("mode", "BACKLOG"))
+                .andExpect(jsonPath("$.mode").value("backlog"));
+    }
+
+    @Test
+    void noRatingsIsColdStart() throws Exception {
+        String body = mvc.perform(multipart("/api/members").file(new MockMultipartFile("export", "e.zip", "application/zip",
+                        Zips.of("watchlist.csv", WATCHLIST_HEADER + "2024-01-01,Heat,1995,https://boxd.it/a\n"))))
+                .andReturn().getResponse().getContentAsString();
+
+        mvc.perform(get("/api/members/{m}/picks", (Object) JsonPath.read(body, "$.memberId")))
+                .andExpect(jsonPath("$.signal").value("COLD_START"))
+                .andExpect(jsonPath("$.cards[0].title").value("Heat"));
+    }
+
+    // Visiting pushes back the 30 day purge
+    @Test
+    void picksCountAsAVisit() throws Exception {
+        ageLastSeen();
+        mvc.perform(get("/api/members/{m}/picks", member));
+        assertFalse(lastSeenIsOld());
+    }
+
+    // Co-directors both get credit, the Safdies are two people
+    @Test
+    void coDirectorsAreJoined() throws Exception {
+        match("Drive", 2011, 64690, 7.5, List.of("Drama"), List.of("getaway"), List.of("Josh Safdie", "Benny Safdie"));
+
+        String body = mvc.perform(get("/api/members/{m}/picks", member)).andReturn().getResponse().getContentAsString();
+
+        assertEquals("Josh Safdie & Benny Safdie", card(body, 64690).get("director"));
+    }
+
+    private void match(String title, int year, int id, double vote, List<String> genres, List<String> keywords,
+                       String director) {
+        match(title, year, id, vote, genres, keywords, List.of(director));
+    }
+
+    private void match(String title, int year, int id, double vote, List<String> genres, List<String> keywords,
+                       List<String> directors) {
+        String slug = title.toLowerCase().replace(' ', '-');
+        films.saveMatch(title, year, new TmdbFilm(
+                new FilmDetails(id, year + "-06-01", vote, genres, keywords, directors),
+                title, title.equals("Heat") ? 170 : 100, "/" + slug + ".jpg", "/" + slug + "-wide.jpg",
+                "About " + title + ".", null,
+                title.equals("Heat") ? List.of("Al Pacino", "Robert De Niro") : List.of()), MatchRule.EXACT);
+    }
+
+    private static Map<String, Object> card(String body, int tmdbId) {
+        List<Map<String, Object>> cards = JsonPath.read(body, "$.cards[?(@.tmdbId == " + tmdbId + ")]");
+        assertEquals(1, cards.size());
+        return cards.get(0);
+    }
+
+    private static double num(Object o) {
+        return ((Number) o).doubleValue();
+    }
+
+    private void ageLastSeen() {
+        db.sql("UPDATE members SET last_seen_at = now() - interval '20 days' WHERE id = :m").param("m", member).update();
+    }
+
+    private boolean lastSeenIsOld() {
+        return db.sql("SELECT last_seen_at < now() - interval '1 day' FROM members WHERE id = :m")
+                .param("m", member).query(Boolean.class).single();
+    }
+}
