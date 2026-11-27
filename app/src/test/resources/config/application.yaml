@@ -7,3 +7,10 @@ sample:
 
 tmdb:
   token: test-token
+
+# Every MockMvc upload comes from 127.0.0.1 and contexts are shared, UploadRateLimitTest sets its own
+uploads:
+  per-ip:
+    limit: 100000
+  global:
+    limit: 100000

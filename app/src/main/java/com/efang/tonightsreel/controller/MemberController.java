@@ -7,6 +7,7 @@ import com.efang.tonightsreel.dto.UploadResponse;
 import com.efang.tonightsreel.service.JobService;
 import com.efang.tonightsreel.service.SampleService;
 import com.efang.tonightsreel.service.UploadService;
+import com.efang.tonightsreel.web.RateLimitedUpload;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -39,6 +40,7 @@ public class MemberController {
     }
 
     // New member for Letterboxd zip
+    @RateLimitedUpload
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<UploadResponse> create(@RequestParam("export") MultipartFile export)
         throws IOException, InvalidExportException {
@@ -49,6 +51,7 @@ public class MemberController {
     }
 
     // Updating current user info with newer export
+    @RateLimitedUpload
     @PutMapping(path = "/{member}/export", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public UploadResponse replace(@PathVariable UUID member,
                                   @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
