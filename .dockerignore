@@ -1,0 +1,16 @@
+# Never send secrets or export data into the build
+.env
+*.local.properties
+local/
+.cache/
+docs/
+.overnight/
+.superpowers/
+.git/
+.idea/
+*.iml
+# Built on the inside
+**/build/
+**/.gradle/
+**/node_modules/
+web/dist/

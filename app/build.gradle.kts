@@ -39,3 +39,12 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+// One jar in build/libs for the Dockerfile, not app.jar and app-plain.jar
+tasks.jar {
+    enabled = false
+}
+
+tasks.bootJar {
+    archiveFileName = "app.jar"
+}

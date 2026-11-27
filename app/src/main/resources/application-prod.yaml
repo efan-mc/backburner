@@ -1,0 +1,31 @@
+# Railway. The PG* variables reference the Postgres service, TMDB_TOKEN is a service variable. Nothing secret lives here
+spring:
+  datasource:
+    url: jdbc:postgresql://${PGHOST}:${PGPORT}/${PGDATABASE}
+    username: ${PGUSER}
+    password: ${PGPASSWORD}
+    hikari:
+      # The Postgres is shared with pokemon-team, so a small pool
+      maximum-pool-size: 5
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  request:
+    header:
+      forwarded:
+        # Boot 4.2 name for the old forward-headers-strategy: let Tomcat read the proxy's headers
+        strategy: web-server
+  tomcat:
+    remoteip:
+      # Railway's edge sets this to the real client and overwrites any copy the client sent
+      remote-ip-header: x-real-ip
+      protocol-header: x-forwarded-proto
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
