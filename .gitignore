@@ -64,3 +64,8 @@ docs/
 
 # The fake sample export is the one zip that ships
 !app/src/main/resources/sample/sample-export.zip
+!web/e2e/fixtures/*.zip
+
+# Playwright output
+web/test-results/
+web/playwright-report/

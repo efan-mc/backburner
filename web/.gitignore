@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-mock/
+*.tsbuildinfo
+test-results/
+playwright-report/
+# The repo root ignores *.zip / *.csv (real exports hold personal data). This fixture is fake.
+!e2e/fixtures/letterboxd-export.zip

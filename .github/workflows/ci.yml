@@ -15,5 +15,6 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      # No TMDB token needed: tests use a fake TMDB, Postgres comes from Testcontainers
-      - run: ./gradlew test --console=plain
+      # No TMDB token needed: tests use a fake TMDB, Postgres comes from Testcontainers.
+      # build = Java tests + the web page's unit tests, lint and production build (Node is downloaded by Gradle)
+      - run: ./gradlew build --console=plain

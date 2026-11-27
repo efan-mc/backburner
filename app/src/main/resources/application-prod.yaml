@@ -5,7 +5,7 @@ spring:
     username: ${PGUSER}
     password: ${PGPASSWORD}
     hikari:
-      # The Postgres is shared with pokemon-team, so a small pool
+      # One instance and light traffic, a small pool is plenty
       maximum-pool-size: 5
   lifecycle:
     timeout-per-shutdown-phase: 20s

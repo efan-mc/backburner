@@ -1,6 +1,12 @@
 plugins {
     java
     id("org.springframework.boot") version "4.2.0"
+    id("com.github.node-gradle.node") version "7.1.0"
+}
+
+// The node plugin adds a project repository for Node downloads, which makes Gradle skip the ones in settings
+repositories {
+    mavenCentral()
 }
 
 group = "com.efang"
@@ -47,4 +53,42 @@ tasks.jar {
 
 tasks.bootJar {
     archiveFileName = "app.jar"
+}
+
+// The React page lives in web/ and ships inside the jar. Node is downloaded, so a JDK is all a build needs
+node {
+    download = true
+    version = "24.22.3"
+    nodeProjectDir = rootProject.file("web")
+    npmInstallCommand = "ci"
+}
+
+val buildWeb by tasks.registering(com.github.gradle.node.npm.task.NpmTask::class) {
+    dependsOn(tasks.npmInstall)
+    args = listOf("run", "build")
+    inputs.dir(rootProject.file("web/src"))
+    inputs.files(rootProject.files("web/package-lock.json", "web/index.html", "web/vite.config.ts",
+            "web/tsconfig.json", "web/tsconfig.app.json", "web/tsconfig.node.json"))
+    inputs.dir(rootProject.file("web/public"))
+    outputs.dir(rootProject.file("web/dist"))
+}
+
+// Front-end unit tests, typecheck and lint run with the rest of `./gradlew check`
+val testWeb by tasks.registering(com.github.gradle.node.npm.task.NpmTask::class) {
+    dependsOn(tasks.npmInstall)
+    args = listOf("test")
+}
+val lintWeb by tasks.registering(com.github.gradle.node.npm.task.NpmTask::class) {
+    dependsOn(tasks.npmInstall)
+    args = listOf("run", "lint")
+}
+
+tasks.check {
+    dependsOn(testWeb, lintWeb)
+}
+
+tasks.processResources {
+    from(buildWeb) {
+        into("static")
+    }
 }
