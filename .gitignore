@@ -41,7 +41,7 @@ bin/
 
 ### Mac OS ###
 .DS_Store
-### Tonight's Reel — data safety ###
+### Backburner — data safety ###
 # Letterboxd exports contain name, email, location and full viewing history.
 # Never commit them. Real fixtures live outside the repo (see $TR_EXPORT_DIR).
 *.zip

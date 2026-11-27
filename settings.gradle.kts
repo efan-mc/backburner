@@ -1,4 +1,4 @@
-rootProject.name = "tonights-reel"
+rootProject.name = "backburner"
 
 include("core", "app")
 
