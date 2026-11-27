@@ -28,14 +28,21 @@ fetch:
   max-concurrent: 8
   batch-size: 16
   poll-delay: PT2S
-  refresh-delay: PT1H
-  refresh-batch: 50
+  # Daily at 04:00, a batch big enough that a small catalogue never falls behind
+  refresh-cron: "0 0 4 * * *"
+  refresh-batch: 200
   rating-max-age: P30D
+  # TMDB's terms allow caching for up to 6 months
+  metadata-max-age: P180D
 
 sample:
   enabled: true
   # Fixed so the purge can skip it and the button always lands on the same list
   member-id: 5a3b1e00-0000-4000-8000-000000000001
+
+retention:
+  max-idle: P30D
+  purge-cron: "0 30 3 * * *"
 
 tmdb:
   token: ${TMDB_TOKEN}

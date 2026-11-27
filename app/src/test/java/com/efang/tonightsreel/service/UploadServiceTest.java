@@ -15,7 +15,7 @@ class UploadServiceTest {
 
     @Test
     void uploadIsTurnedAwayWhenNoPermitIsFree() {
-        UploadService uploads = new UploadService(null, null, null, 0);
+        UploadService uploads = new UploadService(null, null, null, null, 0);
 
         assertThrows(UploadsBusyException.class, () -> uploads.create(new ByteArrayInputStream(NOT_A_ZIP)));
     }
@@ -23,7 +23,7 @@ class UploadServiceTest {
     // A leaked permit would lock uploads after a few bad zips
     @Test
     void failedUploadGivesItsPermitBack() {
-        UploadService uploads = new UploadService(null, null, null, 1);
+        UploadService uploads = new UploadService(null, null, null, null, 1);
 
         assertThrows(InvalidExportException.class, () -> uploads.create(new ByteArrayInputStream(NOT_A_ZIP)));
         assertThrows(InvalidExportException.class, () -> uploads.create(new ByteArrayInputStream(NOT_A_ZIP)));

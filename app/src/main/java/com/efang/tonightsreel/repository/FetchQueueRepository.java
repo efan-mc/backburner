@@ -4,8 +4,11 @@ import com.efang.tonightsreel.dto.JobsResponse;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // Films waiting to be searched from TMDB
@@ -82,6 +85,14 @@ public class FetchQueueRepository {
                 .param("limit", POSTERS)
                 .query(String.class)
                 .list();
+    }
+
+    // When the earliest row is due, empty if the queue is empty. Leased rows count, they come back if a worker dies
+    public Optional<Instant> nextDue() {
+        return db.sql("SELECT next_attempt_at FROM film_fetch_queue ORDER BY next_attempt_at LIMIT 1")
+                .query(Timestamp.class)
+                .optional()
+                .map(Timestamp::toInstant);
     }
 
     /*

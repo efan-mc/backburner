@@ -33,6 +33,9 @@ class SampleServiceTest {
     SampleService sample;
 
     @Autowired
+    RetentionJob retention;
+
+    @Autowired
     JdbcClient db;
 
     // Built at startup from the fixture zip: 36 watchlist, 50 ratings, 60 watched, with overlap
@@ -78,6 +81,16 @@ class SampleServiceTest {
         for (var result : results) assertEquals(SAMPLE, result.get());
         assertEquals(1, count("SELECT count(*) FROM members WHERE id = '" + SAMPLE + "'"));
         assertEquals(36, count("SELECT count(*) FROM member_films WHERE member_id = '" + SAMPLE + "' AND on_watchlist"));
+    }
+
+    @Test
+    void purgeNeverTakesTheSample() {
+        db.sql("UPDATE members SET last_seen_at = now() - interval '90 days' WHERE id = :id").param("id", SAMPLE).update();
+
+        retention.purge();
+
+        assertEquals(1, count("SELECT count(*) FROM members WHERE id = '" + SAMPLE + "'"));
+        db.sql("UPDATE members SET last_seen_at = now() WHERE id = :id").param("id", SAMPLE).update();
     }
 
     private int count(String sql) {

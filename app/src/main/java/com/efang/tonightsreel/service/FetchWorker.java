@@ -10,17 +10,22 @@ import com.efang.tonightsreel.core.TmdbRateLimitedException;
 import com.efang.tonightsreel.repository.FetchQueueRepository;
 import com.efang.tonightsreel.repository.FetchQueueRepository.QueuedFilm;
 import com.efang.tonightsreel.repository.FilmRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicLong;
 
 
 /*
@@ -33,6 +38,10 @@ public class FetchWorker {
     static final int MAX_ATTEMPTS = 5;
     static final Duration LEASE = Duration.ofMinutes(5);
     static final Duration BASE_BACKOFF = Duration.ofSeconds(30);
+    // A 429 saying "Retry-After: 0" would otherwise have the same row reclaimed straight away, in a loop
+    static final Duration MIN_RATE_LIMIT_WAIT = Duration.ofSeconds(5);
+
+    private static final Logger log = LoggerFactory.getLogger(FetchWorker.class);
 
     private final FetchQueueRepository queue;
     private final FilmRepository films;
@@ -42,6 +51,16 @@ public class FetchWorker {
     private final int batchSize;
     private final int refreshBatch;
     private final Duration ratingMaxAge;
+    private final Duration metadataMaxAge;
+
+    /*
+        When the queue next has due work. Between polls the worker only checks this, not the database,
+        so an idle app isn't querying Postgres every 2 seconds.
+        MIN means check now: at startup, and after anything is queued
+     */
+    private volatile Instant nextDue = Instant.MIN;
+    // Counts wakes, so one that lands during a drain isn't lost
+    private final AtomicLong wakes = new AtomicLong();
 
     private record Fetched(MatchRule rule, Integer tmdbId, TmdbFilm film) {}
 
@@ -49,7 +68,8 @@ public class FetchWorker {
                        @Value("${fetch.max-concurrent}") int maxConcurrent,
                        @Value("${fetch.batch-size}") int batchSize,
                        @Value("${fetch.refresh-batch}") int refreshBatch,
-                       @Value("${fetch.rating-max-age}") Duration ratingMaxAge) {
+                       @Value("${fetch.rating-max-age}") Duration ratingMaxAge,
+                       @Value("${fetch.metadata-max-age}") Duration metadataMaxAge) {
         this.queue = queue;
         this.films = films;
         this.tmdb = tmdb;
@@ -58,15 +78,34 @@ public class FetchWorker {
         this.batchSize = batchSize;
         this.refreshBatch = refreshBatch;
         this.ratingMaxAge = ratingMaxAge;
+        this.metadataMaxAge = metadataMaxAge;
     }
 
-    // Keeps going while batches come back full
+    // Keeps going while batches come back full, then sleeps until the next row is due or something is queued
     @Scheduled(fixedDelayString = "${fetch.poll-delay}")
     public void poll() {
+        if (Instant.now().isBefore(nextDue)) return;
+
+        long seen = wakes.get();
         int claimed;
         do {
             claimed = runOnce();
         } while (claimed == batchSize);
+
+        nextDue = queue.nextDue().orElse(Instant.MAX);
+        // Something was queued while draining, the query above may have run before it committed
+        if (wakes.get() != seen) nextDue = Instant.MIN;
+    }
+
+    // An upload committed new rows
+    @EventListener(FilmsQueued.class)
+    public void wake() {
+        wakes.incrementAndGet();
+        nextDue = Instant.MIN;
+    }
+
+    Instant nextDue() {
+        return nextDue;
     }
 
     public int runOnce() {
@@ -78,21 +117,30 @@ public class FetchWorker {
         return batch.size();
     }
 
-    @Scheduled(fixedDelayString = "${fetch.refresh-delay}")
+    // Once a day, so the database isn't woken hourly for it
+    @Scheduled(cron = "${fetch.refresh-cron}")
     public void refreshRatings() {
         refreshOnce();
     }
 
-    // Re-fetches the oldest stale ratings, shares the permits with the queue. Returns how many it tried
+    /*
+        Re-fetches the oldest stale films, sharing the permits with the queue. Returns how many it tried.
+        Metadata older than metadataMaxAge is replaced in full first (TMDB allows caching for 6 months),
+        then ratings older than ratingMaxAge are refreshed on their own
+     */
     public int refreshOnce() {
-        List<Integer> stale = films.staleRatings(ratingMaxAge, refreshBatch);
-        try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
-            stale.forEach(id -> threads.submit(() -> refresh(id)));
-        }
-        return stale.size();
+        int tried = refreshAll(films.staleMetadata(metadataMaxAge, refreshBatch), true);
+        return tried + refreshAll(films.staleRatings(ratingMaxAge, refreshBatch), false);
     }
 
-    void refresh(int tmdbId) {
+    private int refreshAll(List<Integer> ids, boolean full) {
+        try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            ids.forEach(id -> threads.submit(() -> refresh(id, full)));
+        }
+        return ids.size();
+    }
+
+    void refresh(int tmdbId, boolean full) {
         try {
             TmdbFilm film;
             permits.acquire();
@@ -101,10 +149,12 @@ public class FetchWorker {
             } finally {
                 permits.release();
             }
-            films.saveRating(tmdbId, film.details().voteAverage());
+            if (full) films.saveDetails(film);
+            else films.saveRating(tmdbId, film.details().voteAverage());
         } catch (TmdbRateLimitedException e) {
             // Left stale, the next run tries again
         } catch (IOException | RuntimeException e) {
+            if (full) films.touchMetadata(tmdbId);
             films.touchRating(tmdbId);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -119,9 +169,10 @@ public class FetchWorker {
                 queue.complete(f.title(), f.year());
             });
         } catch (TmdbRateLimitedException e) {
-            queue.release(f.title(), f.year(), e.retryAfter());
+            Duration wait = e.retryAfter().compareTo(MIN_RATE_LIMIT_WAIT) < 0 ? MIN_RATE_LIMIT_WAIT : e.retryAfter();
+            queue.release(f.title(), f.year(), wait);
         } catch (IOException | RuntimeException e) {
-            failed(f, e);
+            recordFailure(f, e);
         } catch (InterruptedException e) {
             // Shutting down, the lease brings the row back
             Thread.currentThread().interrupt();
@@ -156,6 +207,15 @@ public class FetchWorker {
     }
 
     // Backs off 30s, 1m, 2m, 4m then gives up and stores it as FAILED
+    // If even recording the failure fails (database blip), log it; the lease brings the row back in 5 minutes
+    private void recordFailure(QueuedFilm f, Exception e) {
+        try {
+            failed(f, e);
+        } catch (RuntimeException secondary) {
+            log.warn("Couldn't record failure for {} ({}): {}", f.title(), f.year(), secondary.toString());
+        }
+    }
+
     private void failed(QueuedFilm f, Exception e) {
         if (f.attempts() + 1 >= MAX_ATTEMPTS) {
             tx.executeWithoutResult(status -> {

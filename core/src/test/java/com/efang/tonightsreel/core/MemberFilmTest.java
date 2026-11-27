@@ -47,7 +47,7 @@ public class MemberFilmTest {
         assertFalse(godfather.onWatchlist());
     }
 
-    // Spec §9: the real export has no watchlist/watched overlap, so the exclusion case needs a fixture
+    // The real export has no watchlist/watched overlap, so the exclusion case needs a fixture
     @Test
     void aFilmOnSeveralListsIsOneRow() throws IOException {
         List<MemberFilm> films = MemberFilm.fromExport(export(

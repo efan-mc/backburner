@@ -12,6 +12,7 @@ import com.efang.tonightsreel.exception.WrongEditTokenException;
 import com.efang.tonightsreel.repository.FetchQueueRepository;
 import com.efang.tonightsreel.repository.MemberRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -33,14 +34,16 @@ public class UploadService {
     private final MemberRepository members;
     private final FetchQueueRepository queue;
     private final TransactionTemplate tx;
+    private final ApplicationEventPublisher events;
     // Caps parses running at once, parsing is the memory heavy part
     private final Semaphore permits;
 
     public UploadService(MemberRepository members, FetchQueueRepository queue, TransactionTemplate tx,
-                         @Value("${uploads.max-concurrent}") int maxConcurrent) {
+                         ApplicationEventPublisher events, @Value("${uploads.max-concurrent}") int maxConcurrent) {
         this.members = members;
         this.queue = queue;
         this.tx = tx;
+        this.events = events;
         this.permits = new Semaphore(maxConcurrent);
     }
 
@@ -49,7 +52,10 @@ public class UploadService {
         try {
             Export export = ExportReader.read(zip);
             String token = EditTokens.generate();
-            return tx.execute(status -> store(members.create(EditTokens.hash(token)), token, export));
+            UploadResponse response = tx.execute(status -> store(members.create(EditTokens.hash(token)), token, export));
+            // After commit, so the worker can see the rows
+            events.publishEvent(new FilmsQueued());
+            return response;
         } finally {
             permits.release();
         }
@@ -64,11 +70,13 @@ public class UploadService {
         acquire();
         try {
             Export export = ExportReader.read(zip);
-            return tx.execute(status -> {
+            UploadResponse response = tx.execute(status -> {
                 // Stops two re-uploads colliding on insert
                 members.lock(member);
                 return store(member, null, export);
             });
+            events.publishEvent(new FilmsQueued());
+            return response;
         } finally {
             permits.release();
         }

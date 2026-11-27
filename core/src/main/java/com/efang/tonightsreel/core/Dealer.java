@@ -17,7 +17,7 @@ public final class Dealer {
     static final int MAX_PICKS = 8;
     // Stars. A film 0.3 below another is e^-1 as likely to be drawn
     static final double TEMPERATURE = 0.3;
-    // Under this spread the taste isn't separating anything (spec 5.4)
+    // Under this spread the taste isn't separating anything
     static final double LOW_SIGNAL_SPREAD = 0.25;
 
     private Dealer() {}

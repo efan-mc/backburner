@@ -90,6 +90,17 @@ class FetchQueueRepositoryTest {
         assertEquals(0, attemptsAfterDelay());
     }
 
+    @Test
+    void nextDueIsTheEarliestRow() {
+        assertEquals(java.util.Optional.empty(), queue.nextDue());
+
+        enqueue("Snatch", 2000, "now() + interval '1 hour'");
+        enqueue("Heat", 1995, "now() + interval '10 minutes'");
+
+        java.time.Duration wait = java.time.Duration.between(java.time.Instant.now(), queue.nextDue().orElseThrow());
+        assertTrue(wait.toMinutes() >= 8 && wait.toMinutes() <= 10, wait.toString());
+    }
+
     // Moves the row back to due and claims it, to read attempts the way the worker will
     private int attemptsAfterDelay() {
         db.sql("UPDATE film_fetch_queue SET next_attempt_at = now()").update();

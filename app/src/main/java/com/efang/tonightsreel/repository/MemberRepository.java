@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -61,6 +62,16 @@ public class MemberRepository {
                           AND tm.tmdb_id = :film AND mf.member_id = :member""")
                 .param("member", member)
                 .param("film", tmdbId)
+                .update();
+    }
+
+    // Retention: members idle longer than maxIdle go, their films cascade. keep is never deleted
+    public int purgeIdle(Duration maxIdle, UUID keep) {
+        return db.sql("""
+                        DELETE FROM members
+                        WHERE last_seen_at < now() - make_interval(secs => :idle) AND id <> :keep""")
+                .param("idle", (double) maxIdle.toSeconds())
+                .param("keep", keep)
                 .update();
     }
 

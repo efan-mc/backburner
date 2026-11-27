@@ -10,6 +10,7 @@ import com.efang.tonightsreel.repository.MemberRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.ClassPathResource;
@@ -34,14 +35,17 @@ public class SampleService {
     private final MemberRepository members;
     private final FetchQueueRepository queue;
     private final TransactionTemplate tx;
+    private final ApplicationEventPublisher events;
     private final boolean enabled;
     private final UUID id;
 
     public SampleService(MemberRepository members, FetchQueueRepository queue, TransactionTemplate tx,
+                         ApplicationEventPublisher events,
                          @Value("${sample.enabled}") boolean enabled, @Value("${sample.member-id}") UUID id) {
         this.members = members;
         this.queue = queue;
         this.tx = tx;
+        this.events = events;
         this.enabled = enabled;
         this.id = id;
     }
@@ -70,6 +74,7 @@ public class SampleService {
             members.replaceFilms(id, MemberFilm.fromExport(export));
             queue.enqueueUnmatched(id);
         });
+        events.publishEvent(new FilmsQueued());
         return id;
     }
 

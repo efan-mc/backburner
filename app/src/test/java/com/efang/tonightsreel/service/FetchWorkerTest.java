@@ -18,6 +18,8 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -48,6 +50,7 @@ class FetchWorkerTest {
 
     @AfterEach
     void cleanUp() {
+        worker.wake();
         FAKE.reset();
         db.sql("DELETE FROM film_fetch_queue").update();
         db.sql("DELETE FROM title_matches").update();
@@ -209,6 +212,97 @@ class FetchWorkerTest {
 
         assertEquals(6, FAKE.detailCalls.get());
         assertEquals(2, FAKE.maxInFlight.get());
+    }
+
+    // Idle with an empty queue, the worker stops asking the database until something is queued
+    @Test
+    void idleWorkerLeavesTheDatabaseAloneUntilWoken() {
+        worker.poll();
+        assertEquals(Instant.MAX, worker.nextDue());
+
+        // A row appears without the event, as if another instance queued it: not picked up
+        enqueue("Heat", 1995, 0);
+        FAKE.searches.put("Heat", Reply.ok(search(949, "Heat", "1995-12-15")));
+        FAKE.details.put(949, Reply.ok(details(949, "Heat", "1995-12-15")));
+        worker.poll();
+        assertEquals(1, queued());
+
+        worker.wake();
+        worker.poll();
+        assertEquals(0, queued());
+        assertEquals("EXACT", rule("Heat", 1995));
+    }
+
+    /*
+        The reason for the wake counter: a wake that lands while a batch is still at TMDB.
+        Its rows may not have been visible to the "what's next" query, so the worker must check again
+     */
+    @Test
+    void wakeDuringADrainIsNotLost() throws Exception {
+        enqueue("Heat", 1995, 0);
+        FAKE.searches.put("Heat", Reply.ok("{\"results\": []}"));
+        FAKE.delayMillis = 500;
+        worker.wake();
+
+        Thread polling = Thread.ofVirtual().start(worker::poll);
+        while (FAKE.searchCalls.get() == 0) Thread.sleep(10);
+        worker.wake();
+        polling.join();
+
+        assertEquals(Instant.MIN, worker.nextDue());
+    }
+
+    // "Retry-After: 0" still waits a few seconds, or the row would be reclaimed in a tight loop
+    @Test
+    void zeroRetryAfterStillWaits() {
+        enqueue("Heat", 1995, 0);
+        FAKE.searches.put("Heat", new Reply(429, "0", ""));
+
+        worker.runOnce();
+
+        assertTrue(waitSeconds("Heat", 1995) > 3);
+        assertEquals(0, attempts("Heat", 1995));
+    }
+
+    // After a failure the worker sleeps until the backoff is up, not every poll
+    @Test
+    void afterARetryTheNextCheckIsWhenTheBackoffEnds() {
+        enqueue("Heat", 1995, 0);
+        FAKE.searches.put("Heat", new Reply(500, null, ""));
+
+        worker.wake();
+        worker.poll();
+
+        Duration wait = Duration.between(Instant.now(), worker.nextDue());
+        assertTrue(wait.toSeconds() > 20 && wait.toSeconds() <= 30, wait.toString());
+        assertEquals(1, attempts("Heat", 1995));
+    }
+
+    // TMDB allows 6 months of caching: old metadata is replaced in full, recent metadata only gets its rating
+    @Test
+    void oldMetadataIsRefetchedInFull() {
+        films.saveMatch("Heat", 1995, film(949, "Heat"), MatchRule.EXACT);
+        films.saveMatch("Snatch", 2000, film(107, "Snatch"), MatchRule.EXACT);
+        db.sql("UPDATE films SET metadata_fetched_at = now() - interval '200 days', rating_fetched_at = now() - interval '31 days'")
+                .update();
+        db.sql("UPDATE films SET metadata_fetched_at = now() - interval '100 days' WHERE tmdb_id = 107").update();
+        FAKE.details.put(949, Reply.ok("""
+                {"id": 949, "title": "Heat", "vote_average": 8.2, "tagline": "A Los Angeles crime saga.",
+                 "genres": [{"name": "Thriller"}]}"""));
+        FAKE.details.put(107, Reply.ok("""
+                {"id": 107, "title": "Snatch", "vote_average": 7.9, "tagline": "Changed", "genres": [{"name": "Western"}]}"""));
+
+        // Heat's full refresh resets its rating too, so the rating pass only fetches Snatch: 2 calls, not 3
+        assertEquals(2, worker.refreshOnce());
+        assertEquals(2, FAKE.detailCalls.get());
+
+        assertEquals("A Los Angeles crime saga.", db.sql("SELECT tagline FROM films WHERE tmdb_id = 949").query(String.class).single());
+        assertEquals(8.2, db.sql("SELECT vote_average FROM films WHERE tmdb_id = 949").query(Double.class).single());
+        assertFalse(db.sql("SELECT metadata_fetched_at < now() - interval '1 day' FROM films WHERE tmdb_id = 949").query(Boolean.class).single());
+        // Snatch only had a stale rating, its metadata is left as it was
+        assertEquals(7.9, db.sql("SELECT vote_average FROM films WHERE tmdb_id = 107").query(Double.class).single());
+        assertNull(db.sql("SELECT tagline FROM films WHERE tmdb_id = 107").query(String.class).optional().orElse(null));
+        assertTrue(db.sql("SELECT metadata_fetched_at < now() - interval '99 days' FROM films WHERE tmdb_id = 107").query(Boolean.class).single());
     }
 
     // Both fetched-at columns pushed back past the 30 day limit

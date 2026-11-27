@@ -22,6 +22,12 @@ public class FilmRepository {
 
     // Upserts both, a re-fetch overwrites the old copy
     public void saveMatch(String title, int year, TmdbFilm film, MatchRule rule) {
+        saveDetails(film);
+        saveRule(title, year, film.details().tmdbId(), rule);
+    }
+
+    // The whole catalogue row, both fetched-at times reset
+    public void saveDetails(TmdbFilm film) {
         FilmDetails d = film.details();
         db.sql("""
                         INSERT INTO films (tmdb_id, title, release_date, runtime_minutes, poster_path, vote_average,
@@ -52,8 +58,6 @@ public class FilmRepository {
                 .param("tagline", film.tagline())
                 .param("cast", film.topCast().toArray(String[]::new))
                 .update();
-
-        saveRule(title, year, d.tmdbId(), rule);
     }
 
     public void saveLink(String title, int year, int tmdbId, MatchRule rule) {
@@ -82,6 +86,26 @@ public class FilmRepository {
     public void saveRating(int tmdbId, double voteAverage) {
         db.sql("UPDATE films SET vote_average = :vote, rating_fetched_at = now() WHERE tmdb_id = :id")
                 .param("vote", voteAverage)
+                .param("id", tmdbId)
+                .update();
+    }
+
+    // Oldest metadata first. Genres and keywords barely change, this is for TMDB's 6 month cache limit
+    public List<Integer> staleMetadata(Duration maxAge, int limit) {
+        return db.sql("""
+                        SELECT tmdb_id FROM films
+                        WHERE metadata_fetched_at < now() - make_interval(secs => :age)
+                        ORDER BY metadata_fetched_at
+                        LIMIT :limit""")
+                .param("age", (double) maxAge.toSeconds())
+                .param("limit", limit)
+                .query(Integer.class)
+                .list();
+    }
+
+    // Same idea as touchRating, for a film TMDB won't give back
+    public void touchMetadata(int tmdbId) {
+        db.sql("UPDATE films SET metadata_fetched_at = now() WHERE tmdb_id = :id")
                 .param("id", tmdbId)
                 .update();
     }
