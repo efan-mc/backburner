@@ -22,6 +22,8 @@ uploads:
   # Everyone together per window, a cost backstop on the TMDB token
   global:
     limit: 100
+  # Comma-separated addresses that skip both limits, e.g. the owner's. Set UPLOADS_EXEMPT on the host
+  exempt: ${UPLOADS_EXEMPT:}
 
 fetch:
   enabled: true

@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.OptionalLong;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,7 +24,17 @@ class UploadRateLimiterTest {
     }
 
     private final MovableClock clock = new MovableClock();
-    private final UploadRateLimiter limiter = new UploadRateLimiter(2, 5, Duration.ofHours(1), clock);
+    private final UploadRateLimiter limiter = new UploadRateLimiter(2, 5, Duration.ofHours(1), List.of(), clock);
+
+    // The owner's address skips both limits and doesn't eat into everyone else's allowance
+    @Test
+    void exemptAddressIsNeverLimited() {
+        UploadRateLimiter owner = new UploadRateLimiter(2, 5, Duration.ofHours(1), List.of("9.9.9.9"), clock);
+
+        for (int i = 0; i < 20; i++) assertTrue(owner.acquire("9.9.9.9").isEmpty());
+        for (int i = 1; i <= 5; i++) assertTrue(owner.acquire("10.0.0." + i).isEmpty());
+        assertFalse(owner.acquire("1.1.1.1").isEmpty());
+    }
 
     @Test
     void limitPerAddressThenWaitTillTheWindowEnds() {
@@ -81,7 +92,7 @@ class UploadRateLimiterTest {
     // A flood of new addresses can't grow the table past its cap; live windows aren't evicted
     @Test
     void trackedAddressesAreCapped() {
-        UploadRateLimiter big = new UploadRateLimiter(1, Integer.MAX_VALUE, Duration.ofHours(1), clock);
+        UploadRateLimiter big = new UploadRateLimiter(1, Integer.MAX_VALUE, Duration.ofHours(1), List.of(), clock);
         for (int i = 0; i < UploadRateLimiter.MAX_TRACKED + 500; i++) big.acquire("10." + (i >> 16) + "." + ((i >> 8) & 255) + "." + (i & 255));
 
         assertTrue(big.tracked() <= UploadRateLimiter.MAX_TRACKED + 1);
