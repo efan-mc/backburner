@@ -129,6 +129,20 @@ class PicksControllerTest {
         }
     }
 
+    // Four ratings is under MIN_VOTED, so the crowd line is the prior 3.625 + (tmdb - 7.2) / 2.
+    // A 10 on TMDB puts Heat's crowd line at 5.025 before taste adds anything
+    @Test
+    void cardNeverShowsMoreThanFiveStars() throws Exception {
+        db.sql("UPDATE films SET vote_average = 10 WHERE tmdb_id = 949").update();
+
+        String body = mvc.perform(get("/api/members/{m}/picks", member)).andReturn().getResponse().getContentAsString();
+
+        Map<String, Object> heat = card(body, 949);
+        assertEquals(5.0, num(heat.get("predicted")), 1e-9);
+        assertEquals(5.0, num(heat.get("crowd")), 1e-9);
+        assertEquals(0.0, num(heat.get("taste")), 1e-9);
+    }
+
     @Test
     void backlogIsTheOldestQuarter() throws Exception {
         mvc.perform(get("/api/members/{m}/picks", member).param("mode", "backlog"))

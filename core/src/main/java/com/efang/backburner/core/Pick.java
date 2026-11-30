@@ -15,6 +15,9 @@ public record Pick(WatchlistEntry entry, double crowd, double taste, double pred
 
     static final int TAGS_PER_NAMESPACE = 3;
     static final int TOP_TAGS = 3;
+    // Letterboxd's scale. The model is a straight line, so a film can score past either end
+    static final double MIN_STARS = 0.5;
+    static final double MAX_STARS = 5.0;
 
     public static Pick of(WatchlistEntry entry, TasteProfile profile, Weights w) {
         FilmDetails film = entry.film();
@@ -51,5 +54,23 @@ public record Pick(WatchlistEntry entry, double crowd, double taste, double pred
         double crowd = profile.baseline(film);
         double predicted = Scorer.predict(film, profile, w);
         return new Pick(entry, crowd, predicted - crowd, predicted, List.copyOf(namespaces), topTags);
+    }
+
+    /*
+        The same pick held to 0.5-5 stars, for the card. Ranking keeps the raw scores, so two films
+        shown at 5.0 stay in order. Taste and its bars shrink by the same factor to keep the sum true
+     */
+    public Pick onStarScale() {
+        double c = Math.clamp(crowd, MIN_STARS, MAX_STARS);
+        double p = Math.clamp(predicted, MIN_STARS, MAX_STARS);
+        if (c == crowd && p == predicted) return this;
+
+        double t = p - c;
+        // Clamping never widens a gap, so this is between 0 and 1
+        double shrink = taste == 0 ? 1 : t / taste;
+        List<NamespaceWhy> shrunk = namespaces.stream()
+                .map(ns -> new NamespaceWhy(ns.namespace(), ns.value() * shrink, ns.tags()))
+                .toList();
+        return new Pick(entry, c, t, p, shrunk, topTags);
     }
 }

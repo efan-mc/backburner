@@ -64,7 +64,7 @@ public class PicksService {
         // One round trip for the cards and every film they cite
         Map<Integer, FilmInfo> info = films.info(ids);
         List<CardResponse> cards = dealt.cards().stream()
-                .map(p -> card(p, info, evidence.get(p.entry().film().tmdbId())))
+                .map(p -> card(p.onStarScale(), info, evidence.get(p.entry().film().tmdbId())))
                 .toList();
         return new PicksResponse(mode.name().toLowerCase(), dealt.signal(), cards);
     }

@@ -1,4 +1,4 @@
-import { animate, motion, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
+import { animate, motion, useMotionValue, useMotionValueEvent, useSpring, useTransform } from "motion/react";
 import { useEffect, useImperativeHandle, useRef, type KeyboardEvent, type PointerEvent, type Ref } from "react";
 import type { Card, Mode } from "../types";
 import { FilmCard } from "./FilmCard";
@@ -61,6 +61,8 @@ export function CardStack({ cards, ...rest }: StackProps) {
 
 const FORCED = { none: 0, no: 1, yes: 2, seen: 3 } as const;
 
+const TILT_SPRING = { stiffness: 260, damping: 22 };
+
 /** Stamp opacity from the drag offset, or fully on when a button or key forced that direction. */
 function stampOpacity(which: SwipeDir) {
   return ([dx = 0, dy = 0, f = FORCED.none]: number[]) => {
@@ -97,30 +99,31 @@ function TopCard({
   const busy = useRef(false);
   const touched = useRef(false);
 
-  // Tilt and sheen follow a mouse (not touch), and never while dragging
-  const tiltX = useMotionValue(0);
-  const tiltY = useMotionValue(0);
+  // Tilt and sheen follow a mouse (not touch), and never while dragging.
+  // useSpring retargets once per frame; starting a new spring on every pointermove carried
+  // Firefox's event timing into the velocity and the tilt grew without bound
+  const tiltX = useSpring(0, TILT_SPRING);
+  const tiltY = useSpring(0, TILT_SPRING);
   const sheenX = useMotionValue(50);
   const sheenY = useMotionValue(30);
   const sheen = useTransform([sheenX, sheenY], ([sx, sy]: number[]) =>
     `radial-gradient(circle at ${sx}% ${sy}%, rgba(255, 240, 215, 0.06), transparent 45%)`);
   const sheenOpacity = useMotionValue(0);
-  const tiltSpring = { type: "spring", stiffness: 260, damping: 22 } as const;
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (reducedMotion || e.pointerType !== "mouse" || e.buttons !== 0 || busy.current) return;
     const r = e.currentTarget.getBoundingClientRect();
     const px = (e.clientX - r.left) / r.width;
     const py = (e.clientY - r.top) / r.height;
     // Up to 3 degrees each way, enough to feel it without the card swimming
-    void animate(tiltY, (px - 0.5) * 6, tiltSpring);
-    void animate(tiltX, (0.5 - py) * 6, tiltSpring);
+    tiltY.set((px - 0.5) * 6);
+    tiltX.set((0.5 - py) * 6);
     sheenX.set(px * 100);
     sheenY.set(py * 100);
     void animate(sheenOpacity, 1, { duration: 0.2 });
   };
   const untilt = () => {
-    void animate(tiltX, 0, tiltSpring);
-    void animate(tiltY, 0, tiltSpring);
+    tiltX.set(0);
+    tiltY.set(0);
     void animate(sheenOpacity, 0, { duration: 0.3 });
   };
 

@@ -98,4 +98,60 @@ class PickTest {
         assertEquals(List.of(), p.topTags());
         p.namespaces().forEach(ns -> assertEquals(List.of(), ns.tags()));
     }
+
+    // Under 20 rated films the crowd line is the prior 0.5 + tmdb / 2.
+    // Crime, heist and X add 0.2 + 0.267 + 0.2 = 0.667 taste, so tmdb 8.6 scores 4.8 + 0.667 = 5.47
+    private static FilmDetails liked(double tmdb) {
+        return new FilmDetails(0, "2000-01-01", tmdb, List.of("Crime"), List.of("heist"), List.of("X"));
+    }
+
+    @Test
+    void cardIsCappedAtFiveStars() {
+        Pick p = pick(liked(8.6));
+
+        Pick card = p.onStarScale();
+
+        assertTrue(p.predicted() > 5);
+        assertEquals(5.0, card.predicted(), EPS);
+        assertEquals(4.8, card.crowd(), EPS);
+        assertEquals(0.2, card.taste(), EPS);
+    }
+
+    // The cap takes the excess off taste, so the sum and the bars on the card still add up
+    @Test
+    void cappedCardStillAddsUp() {
+        Pick card = pick(liked(8.6)).onStarScale();
+
+        double sum = card.namespaces().stream().mapToDouble(NamespaceWhy::value).sum();
+        assertEquals(card.predicted() - card.crowd(), card.taste(), EPS);
+        assertEquals(card.taste(), sum, EPS);
+    }
+
+    // tmdb 10 puts the crowd line itself at 5.5
+    @Test
+    void crowdPastFiveIsCappedToo() {
+        Pick card = pick(liked(10.0)).onStarScale();
+
+        assertEquals(5.0, card.crowd(), EPS);
+        assertEquals(5.0, card.predicted(), EPS);
+        assertEquals(0.0, card.taste(), EPS);
+    }
+
+    // tmdb 0.2 -> crowd 0.6, and Drama, london and Y take 0.707 off -> below half a star
+    @Test
+    void cardNeverGoesBelowHalfAStar() {
+        Pick card = pick(new FilmDetails(0, "2000-01-01", 0.2, List.of("Drama"), List.of("london"), List.of("Y")))
+                .onStarScale();
+
+        assertEquals(0.5, card.predicted(), EPS);
+        assertEquals(0.6, card.crowd(), EPS);
+        assertEquals(-0.1, card.taste(), EPS);
+    }
+
+    @Test
+    void onTheScaleNothingChanges() {
+        Pick p = pick(film(List.of("Crime", "Drama"), List.of("heist", "london"), "X"));
+
+        assertSame(p, p.onStarScale());
+    }
 }
