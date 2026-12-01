@@ -19,6 +19,8 @@ Mock upload file names steer the fake API: `bad` → 400, `big` → 413, `busy` 
 
 The smoke test (`e2e/smoke.spec.ts`) runs a desktop and a mobile (Pixel 7, touch) project: landing → upload → matching → picks → flip → swipe left → seen → backlog → watch → back → sample list → unknown member.
 
+`e2e/tilt.spec.ts` checks the hover tilt stays within its 3 degrees. Its runaway only ever showed in Firefox, so it needs the Firefox project to mean anything.
+
 ```sh
 npx playwright install chromium   # once, downloads the browser Playwright expects
 npm run e2e:mock                  # against the mock build
