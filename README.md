@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/efan-mc/backburner/actions/workflows/ci.yml/badge.svg)](https://github.com/efan-mc/backburner/actions/workflows/ci.yml)
 
-Get your Letterboxd watchlist off the back burner. Upload your Letterboxd export and Backburner ranks your watchlist by how much you'll enjoy each film, one pick at a time, with the reason for each.
+Upload your Letterboxd export and Backburner ranks your watchlist by how much you'll enjoy each film, one pick at a time.
 
 Try it [here](https://backburner-production-9498df57.up.railway.app). No account needed, and if you don't have an export to hand, the sample watchlist is [here](https://backburner-production-9498df57.up.railway.app/m/5a3b1e00-0000-4000-8000-000000000001).
 
