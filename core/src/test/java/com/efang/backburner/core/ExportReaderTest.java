@@ -125,6 +125,16 @@ class ExportReaderTest {
         assertEquals(ExportReader.NOT_AN_EXPORT, e.getMessage());
     }
 
+    // Each custom list is its own file under lists/, and heavy users have hundreds
+    @Test
+    void manyListsAreAccepted() throws Exception {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("watchlist.csv", WATCHLIST);
+        for (int i = 0; i < 500; i++) files.put("lists/list-" + i + ".csv", "x");
+
+        assertEquals(2, read(zip(files)).watchlist().entries().size());
+    }
+
     @Test
     void tooManyEntriesAreRejected() throws Exception {
         Map<String, String> files = new LinkedHashMap<>();

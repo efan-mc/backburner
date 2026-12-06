@@ -25,7 +25,8 @@ import java.util.zip.ZipInputStream;
 public final class ExportReader {
 
     public static final long MAX_UNCOMPRESSED_BYTES = 200L * 1024 * 1024;
-    public static final int MAX_ENTRIES = 50;
+    // One file per custom list, so this has to allow for heavy list makers
+    public static final int MAX_ENTRIES = 2_000;
 
     // Real exports are well under these
     public static final int MAX_CSV_BYTES = 4 * 1024 * 1024;
