@@ -138,6 +138,36 @@ class FetchWorkerTest {
         assertEquals(0, queued());
     }
 
+    // Giving up after errors means TMDB was down, not that the film doesn't exist: the daily run tries again
+    @Test
+    void titleGivenUpOnAfterErrorsIsRetriedByTheDailyRun() {
+        enqueue("Heat", 1995, 4);
+        FAKE.searches.put("Heat", new Reply(500, null, ""));
+        worker.runOnce();
+        assertEquals("FAILED", rule("Heat", 1995));
+
+        FAKE.searches.put("Heat", Reply.ok(search(949, "Heat", "1995-12-15")));
+        FAKE.details.put(949, Reply.ok(details(949, "Heat", "1995-12-15")));
+        worker.refreshRatings();
+        worker.runOnce();
+
+        assertEquals("EXACT", rule("Heat", 1995));
+        assertEquals(0, queued());
+    }
+
+    // A real no-match isn't searched for again every day
+    @Test
+    void noMatchIsNotRetriedByTheDailyRun() {
+        enqueue("Heat", 1995, 0);
+        FAKE.searches.put("Heat", Reply.ok(search(1, "Heat", "1972-01-01")));
+        worker.runOnce();
+
+        worker.refreshRatings();
+
+        assertEquals(0, queued());
+        assertEquals("FAILED", rule("Heat", 1995));
+    }
+
     // The semaphore is the only thing stopping 12 virtual threads all calling TMDB together
     @Test
     void neverMoreThanMaxConcurrentAtTmdb() {

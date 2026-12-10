@@ -139,6 +139,15 @@ public class FetchQueueRepository {
                 .update();
     }
 
+    // Titles given up on after errors go back in the queue with a fresh set of attempts. Returns how many
+    public int requeueErrored() {
+        return db.sql("""
+                        INSERT INTO film_fetch_queue (title, year)
+                        SELECT title, year FROM title_matches WHERE errored
+                        ON CONFLICT DO NOTHING""")
+                .update();
+    }
+
     // TMDB said slow down, not the film's fault so no attempt counted
     public void release(String title, int year, Duration delay) {
         db.sql("""

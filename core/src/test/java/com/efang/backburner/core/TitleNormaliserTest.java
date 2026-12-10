@@ -34,4 +34,11 @@ class TitleNormaliserTest {
         assertEquals("oliverandcompany", TitleNormaliser.normalise("Oliver & Company"));
     }
 
+    // 5th Iteration
+    @Test
+    void keepsNonLatinLetters() {
+        assertEquals("七人の侍", TitleNormaliser.normalise("七人の侍"));
+        assertEquals("ежиквтумане", TitleNormaliser.normalise("Ёжик в тумане"));
+    }
+
 }

@@ -117,10 +117,11 @@ public class FetchWorker {
         return batch.size();
     }
 
-    // Once a day, so the database isn't woken hourly for it
+    // Once a day, so the database isn't woken hourly for it. Also retries titles an outage made us give up on
     @Scheduled(cron = "${fetch.refresh-cron}")
     public void refreshRatings() {
         refreshOnce();
+        if (queue.requeueErrored() > 0) wake();
     }
 
     /*
@@ -206,7 +207,7 @@ public class FetchWorker {
         }
     }
 
-    // Backs off 30s, 1m, 2m, 4m then gives up and stores it as FAILED
+    // Backs off 30s, 1m, 2m, 4m then gives up and stores it as FAILED, marked errored so the daily run retries it
     // If even recording the failure fails (database blip), log it; the lease brings the row back in 5 minutes
     private void recordFailure(QueuedFilm f, Exception e) {
         try {
@@ -219,7 +220,7 @@ public class FetchWorker {
     private void failed(QueuedFilm f, Exception e) {
         if (f.attempts() + 1 >= MAX_ATTEMPTS) {
             tx.executeWithoutResult(status -> {
-                films.saveFailed(f.title(), f.year());
+                films.saveErrored(f.title(), f.year());
                 queue.complete(f.title(), f.year());
             });
         } else {

@@ -119,19 +119,30 @@ public class FilmRepository {
 
     // Remembered so the same title isn't searched again
     public void saveFailed(String title, int year) {
-        saveRule(title, year, null, MatchRule.FAILED);
+        saveRule(title, year, null, MatchRule.FAILED, false);
+    }
+
+    // Gave up because TMDB kept erroring. Shown as FAILED, but the daily run queues it again
+    public void saveErrored(String title, int year) {
+        saveRule(title, year, null, MatchRule.FAILED, true);
     }
 
     private void saveRule(String title, int year, Integer tmdbId, MatchRule rule) {
+        saveRule(title, year, tmdbId, rule, false);
+    }
+
+    private void saveRule(String title, int year, Integer tmdbId, MatchRule rule, boolean errored) {
         db.sql("""
-                        INSERT INTO title_matches (title, year, tmdb_id, rule)
-                        VALUES (:title, :year, :id, :rule)
+                        INSERT INTO title_matches (title, year, tmdb_id, rule, errored)
+                        VALUES (:title, :year, :id, :rule, :errored)
                         ON CONFLICT (title, year) DO UPDATE SET
-                            tmdb_id = EXCLUDED.tmdb_id, rule = EXCLUDED.rule, matched_at = now()""")
+                            tmdb_id = EXCLUDED.tmdb_id, rule = EXCLUDED.rule, errored = EXCLUDED.errored,
+                            matched_at = now()""")
                 .param("title", title)
                 .param("year", year)
                 .param("id", tmdbId)
                 .param("rule", rule.name())
+                .param("errored", errored)
                 .update();
     }
 

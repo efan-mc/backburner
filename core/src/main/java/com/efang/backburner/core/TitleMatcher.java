@@ -32,8 +32,11 @@ public class TitleMatcher {
         return new MatchResult(entry, null, MatchRule.FAILED, false, List.of());
     }
 
+    // A title with nothing left after normalising can't be told apart from
+    // any other, so it never counts as a match
     private static boolean titlesEqual(String a, String b) {
-        return TitleNormaliser.normalise(a).equals(TitleNormaliser.normalise(b));
+        String na = TitleNormaliser.normalise(a);
+        return !na.isEmpty() && na.equals(TitleNormaliser.normalise(b));
     }
 
     // Logic if there is multiple matches choose higher score

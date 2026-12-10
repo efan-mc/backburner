@@ -74,4 +74,34 @@ public class TitleMatcherTest {
 
         assertEquals(MatchRule.FAILED, result.rule());
     }
+
+    // Non-Latin titles must compare on their own letters, not collapse to ""
+    @Test
+    void differentNonLatinTitlesDoNotMatch() {
+        var result = TitleMatcher.match(
+                entry("七人の侍", 1954),
+                List.of(candidate(18148, "東京物語", "1953-11-03", 1200)));
+
+        assertEquals(MatchRule.FAILED, result.rule());
+    }
+
+    @Test
+    void sameNonLatinTitleMatches() {
+        var result = TitleMatcher.match(
+                entry("七人の侍", 1954),
+                List.of(candidate(18148, "東京物語", "1954-01-01", 1200),
+                        candidate(346, "七人の侍", "1954-04-26", 4000)));
+
+        assertEquals(MatchRule.EXACT, result.rule());
+        assertEquals(346, result.pick().tmdbId());
+    }
+
+    @Test
+    void punctuationOnlyTitlesNeverMatch() {
+        var result = TitleMatcher.match(
+                entry("...", 2010),
+                List.of(candidate(1, "!!!", "2010-01-01", 10)));
+
+        assertEquals(MatchRule.FAILED, result.rule());
+    }
 }
