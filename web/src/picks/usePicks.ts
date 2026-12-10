@@ -41,17 +41,28 @@ export function usePicks(memberId: string, sharedFilm: number | null, onNotFound
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [memberId, mode, dealId, status]);
 
-  // Top up before the stack runs dry so swiping never stalls.
+  // Top up before the stack runs dry so swiping never stalls. After a failure it waits 1 s, then 2 s.
   const wantMore = needsPrefetch(ms);
+  const failures = ms.prefetchFailures;
   useEffect(() => {
     if (!wantMore) return;
     const exclude = prefetchExclude(ms);
-    dispatch({ type: "prefetchStart", mode });
-    getPicks(memberId, { mode, exclude })
-      .then((res) => dispatch({ type: "prefetched", mode, dealId, signal: res.signal, cards: res.cards }))
-      .catch(() => dispatch({ type: "prefetchFailed", mode, dealId }));
+    const timer = setTimeout(
+      () => {
+        dispatch({ type: "prefetchStart", mode });
+        getPicks(memberId, { mode, exclude })
+          .then((res) => dispatch({ type: "prefetched", mode, dealId, signal: res.signal, cards: res.cards }))
+          .catch((e: unknown) => {
+            if (isMissingList(e)) notFoundRef.current();
+            dispatch({ type: "prefetchFailed", mode, dealId });
+          });
+      },
+      failures === 0 ? 0 : 1000 * 2 ** (failures - 1),
+    );
+    return () => clearTimeout(timer);
+    // failures is a dependency because a fast failure can batch with prefetchStart, leaving wantMore true throughout
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wantMore, memberId, mode, dealId]);
+  }, [wantMore, failures, memberId, mode, dealId]);
 
   return { state, dispatch };
 }

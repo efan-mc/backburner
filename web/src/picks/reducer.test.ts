@@ -8,6 +8,7 @@ import {
   needsPrefetch,
   picksReducer,
   prefetchExclude,
+  prefetchStalled,
   queueCards,
   type PicksAction,
   type PicksState,
@@ -166,6 +167,42 @@ describe("prefetch", () => {
     s = picksReducer(s, { type: "pass", tmdbId: 1 });
     expect(isExhausted(currentMode(s))).toBe(true);
     expect(needsPrefetch(currentMode(s))).toBe(false);
+  });
+
+  it("keeps the round going after a failed top-up and asks again", () => {
+    let s = run(dealt(1), { type: "prefetchStart", mode: "tonight" });
+    s = picksReducer(s, { type: "prefetchFailed", mode: "tonight", dealId: 0 });
+    expect(needsPrefetch(currentMode(s))).toBe(true);
+    s = picksReducer(s, { type: "pass", tmdbId: 1 });
+    expect(isExhausted(currentMode(s))).toBe(false);
+  });
+
+  it("stops asking after three failed top-ups and reports the round as stalled, not finished", () => {
+    let s = dealt(1);
+    for (let i = 0; i < 3; i++) {
+      s = run(s, { type: "prefetchStart", mode: "tonight" }, { type: "prefetchFailed", mode: "tonight", dealId: 0 });
+    }
+    expect(needsPrefetch(currentMode(s))).toBe(false);
+    expect(prefetchStalled(currentMode(s))).toBe(false);
+    s = picksReducer(s, { type: "pass", tmdbId: 1 });
+    expect(isExhausted(currentMode(s))).toBe(false);
+    expect(prefetchStalled(currentMode(s))).toBe(true);
+  });
+
+  it("a successful top-up clears earlier failures", () => {
+    let s = dealt(1);
+    for (let i = 0; i < 2; i++) {
+      s = run(s, { type: "prefetchStart", mode: "tonight" }, { type: "prefetchFailed", mode: "tonight", dealId: 0 });
+    }
+    s = run(
+      s,
+      { type: "prefetchStart", mode: "tonight" },
+      { type: "prefetched", mode: "tonight", dealId: 0, signal: "NORMAL", cards: cards(2) },
+      { type: "pass", tmdbId: 1 },
+      { type: "prefetchStart", mode: "tonight" },
+      { type: "prefetchFailed", mode: "tonight", dealId: 0 },
+    );
+    expect(needsPrefetch(currentMode(s))).toBe(true);
   });
 
   it("ignores a top-up that arrives after a redeal", () => {

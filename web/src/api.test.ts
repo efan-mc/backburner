@@ -121,6 +121,15 @@ describe("requests", () => {
     expect(fn).toHaveBeenCalledOnce();
   });
 
+  it("never sends more excludes than the server accepts, keeping the most recent", () => {
+    const ids = Array.from({ length: 600 }, (_, i) => i + 1);
+    const sent = new URL(picksUrl("m1", { mode: "tonight", exclude: ids }), "http://x").searchParams.get("exclude") ?? "";
+    const kept = sent.split(",").map(Number);
+    expect(kept).toHaveLength(500);
+    expect(kept[0]).toBe(101);
+    expect(kept[499]).toBe(600);
+  });
+
   it("parses Retry-After as seconds or an HTTP date", () => {
     expect(parseRetryAfter("12")).toBe(12);
     expect(parseRetryAfter(null)).toBeNull();

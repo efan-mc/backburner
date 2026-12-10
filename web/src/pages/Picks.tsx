@@ -21,7 +21,7 @@ import { copyText, memberLink } from "../lib/clipboard";
 import { editTokenFor, isSample, rememberEditToken } from "../lib/session";
 import { useToast } from "../lib/toast";
 import { useReducedMotion } from "../lib/useReducedMotion";
-import { currentBatch, currentMode, isExhausted, queueCards } from "../picks/reducer";
+import { currentBatch, currentMode, isExhausted, prefetchStalled, queueCards } from "../picks/reducer";
 import { usePicks } from "../picks/usePicks";
 import type { Card, Mode } from "../types";
 import { Watching } from "./Watching";
@@ -46,6 +46,7 @@ export function Picks({ memberId, film, onNotFound }: Props) {
   const top = queue[0] ?? null;
   const batch = currentBatch(ms);
   const exhausted = isExhausted(ms);
+  const stalled = prefetchStalled(ms);
   const firstOfRound = ms.dealt[0];
   const topPickId = firstOfRound && ms.batchOf[firstOfRound.tmdbId] === 0 ? firstOfRound.tmdbId : null;
 
@@ -190,7 +191,7 @@ export function Picks({ memberId, film, onNotFound }: Props) {
   };
 
   let stage;
-  if (ms.status === "error") {
+  if (ms.status === "error" || stalled) {
     stage = (
       <div className="empty">
         <h2>Couldn't deal your picks</h2>

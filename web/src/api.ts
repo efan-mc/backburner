@@ -95,9 +95,13 @@ export interface PicksQuery {
   film?: number | null;
 }
 
+/** The server answers 400 above this many (PicksController.MAX_EXCLUDES), which would read as a lost list. */
+export const MAX_EXCLUDES = 500;
+
 export function picksUrl(id: string, q: PicksQuery): string {
   const params = new URLSearchParams({ mode: q.mode });
-  if (q.exclude && q.exclude.length > 0) params.set("exclude", q.exclude.join(","));
+  // Excludes are oldest first, so the ones dropped are the films passed on longest ago
+  if (q.exclude && q.exclude.length > 0) params.set("exclude", q.exclude.slice(-MAX_EXCLUDES).join(","));
   if (q.film != null) params.set("film", String(q.film));
   return `${member(id)}/picks?${params.toString()}`;
 }

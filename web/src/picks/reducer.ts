@@ -18,6 +18,8 @@ export interface ModeState {
   /** False once a prefetch brought nothing new: the pool is used up. */
   more: boolean;
   prefetching: boolean;
+  /** Top-ups that failed in a row. A failure isn't the pool running out, so it's retried up to PREFETCH_ATTEMPTS. */
+  prefetchFailures: number;
   /** Bumped on every fresh deal so a late response for an old deal is ignored. */
   dealId: number;
 }
@@ -53,6 +55,7 @@ export function emptyMode(): ModeState {
     status: "loading",
     more: true,
     prefetching: false,
+    prefetchFailures: 0,
     dealId: 0,
   };
 }
@@ -128,11 +131,14 @@ export function picksReducer(state: PicksState, action: PicksAction): PicksState
           signal: action.signal,
           more: fresh.length > 0,
           prefetching: false,
+          prefetchFailures: 0,
         };
       });
     case "prefetchFailed":
       return updateMode(state, action.mode, (ms) =>
-        action.dealId === ms.dealId ? { ...ms, prefetching: false, more: false } : ms,
+        action.dealId === ms.dealId
+          ? { ...ms, prefetching: false, prefetchFailures: ms.prefetchFailures + 1 }
+          : ms,
       );
     case "pass":
       return updateMode(state, state.mode, (ms) => decide(ms, action.tmdbId, "pass", true));
@@ -208,9 +214,27 @@ export function queueCards(ms: ModeState): Card[] {
 }
 
 export const PREFETCH_BELOW = 2;
+export const PREFETCH_ATTEMPTS = 3;
 
 export function needsPrefetch(ms: ModeState): boolean {
-  return ms.status === "ready" && ms.more && !ms.prefetching && ms.queue.length < PREFETCH_BELOW;
+  return (
+    ms.status === "ready" &&
+    ms.more &&
+    !ms.prefetching &&
+    ms.prefetchFailures < PREFETCH_ATTEMPTS &&
+    ms.queue.length < PREFETCH_BELOW
+  );
+}
+
+/** Out of cards because the top-ups kept failing, not because the pool ran out. */
+export function prefetchStalled(ms: ModeState): boolean {
+  return (
+    ms.status === "ready" &&
+    ms.queue.length === 0 &&
+    ms.more &&
+    !ms.prefetching &&
+    ms.prefetchFailures >= PREFETCH_ATTEMPTS
+  );
 }
 
 /** What the server should leave out when topping up: excluded films plus everything already dealt. */
